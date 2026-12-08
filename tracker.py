@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from collections import Counter
+from history import enrich, SCHEMA_VERSION
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "data" / "sales.json"
@@ -129,7 +130,7 @@ def main():
     old = json.loads(OUT.read_text()) if OUT.exists() else {}
     version, rows = collect()
     today = datetime.now(timezone.utc).date().isoformat()
-    if old.get("source_revision") == version:
+    if old.get("source_revision") == version and old.get("schema_version") == SCHEMA_VERSION:
         print("Dataset unchanged")
         return
     sales = reconcile(rows, old, today)
@@ -141,6 +142,9 @@ def main():
               "new_since_previous_snapshot": len({s["id"] for s in active} - {s["id"] for s in old.get("transactions", [])}) if old else 0,
               "current_by_neighborhood": dict(Counter(s["neighborhood"] for s in active)),
               "transactions": sales}
+    result.update(enrich(sales, old, today, version))
+    if old.get("source_revision") == version:
+        result["new_since_previous_snapshot"] = old.get("new_since_previous_snapshot", 0)
     OUT.parent.mkdir(exist_ok=True)
     temp = OUT.with_suffix(".tmp")
     temp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

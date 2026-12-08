@@ -7,8 +7,8 @@ def row(area,address="65-18 AUSTIN STREET, 2B",price=300000,unit="",category="09
 
 class AnnualTests(unittest.TestCase):
     def test_links(self):
-        html='<a href="/assets/finance/downloads/sales_queens_03.xls">old</a><a href="/assets/finance/2025/2025_queens.xlsx">new</a><a href="https://example.com/2024_queens.xlsx">bad</a>'
-        self.assertEqual(set(discover(html)),{2003,2025})
+        html='<a href="/assets/finance/downloads/sales_queens_03.xls">old</a><a href="/assets/finance/downloads/excel/rolling_sales/sales_2007_queens.xls">legacy</a><a href="/assets/finance/downloads/pdf/09pdf/rolling_sales/sales_2008_queens.xls">legacy</a><a href="/assets/finance/2025/2025_queens.xlsx">new</a><a href="https://example.com/2024_queens.xlsx">bad</a>'
+        self.assertEqual(set(discover(html)),{2003,2007,2008,2025})
     def test_exact_area_and_duplicates(self):
         rows=[["report"],HEADER,row("FOREST HILLS"),row("FOREST HILLS"),row("REGO PARK"),row("KEW GARDENS"),row("KEW GARDENS HILLS")]
         data=parse(rows,2003)

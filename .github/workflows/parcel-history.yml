@@ -1,0 +1,33 @@
+name: Build DOF parcel history lookup
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - parcel_history.py
+      - .github/workflows/parcel-history.yml
+  schedule:
+    - cron: '23 15 7 * *'
+permissions:
+  contents: write
+concurrency:
+  group: dof-parcel-history
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Index existing local annual data
+        run: python3 parcel_history.py
+      - name: Publish index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/annual/parcel-*.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish exact tax lot sales history indexes"
+          git pull --rebase origin main
+          git push origin HEAD:main

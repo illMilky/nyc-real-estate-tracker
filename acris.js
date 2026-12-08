@@ -36,9 +36,11 @@ async function lookup(s,{fetcher=globalThis.fetch,signal,now=new Date()}={}){
   const ids=[...new Set(legal.map(x=>x.document_id).filter(validId))];
   const truncated=legal.length>1000;
   const master=[];
+  let joinedMasterCount=0;
   for(const batch of chunks(ids.slice(0,1000),100)){
-    const where="document_id in ("+batch.map(quote).join(",")+") AND doc_type in ('DEED','MTGE') AND recorded_datetime >= "+quote(cutoffDate(now));
+    const where="document_id in ("+batch.map(quote).join(",")+")";
     const result=await query(DATA.master,{"$select":"document_id,crfn,doc_type,document_date,recorded_datetime,document_amt,percent_trans,good_through_date","$where":where,"$limit":"1000"},fetcher,signal);
+    joinedMasterCount+=result.filter(x=>batch.includes(x.document_id)).length;
     master.push(...result.filter(x=>batch.includes(x.document_id)&&Object.hasOwn(TYPES,x.doc_type)));
   }
   const all=[...new Map(master.map(x=>[x.document_id,x])).values()].sort((a,b)=>String(b.recorded_datetime||"").localeCompare(String(a.recorded_datetime||""))||a.document_id.localeCompare(b.document_id));
@@ -52,7 +54,7 @@ async function lookup(s,{fetcher=globalThis.fetch,signal,now=new Date()}={}){
       partiesUnavailable=result.length>=2000;
     }catch(e){if(signal?.aborted)throw e;partiesUnavailable=true;}
   }
-  return {scope:p.label,docs,matchingCount:all.length,truncated,partiesUnavailable,cutoff:cutoffDate(now).slice(0,10)};
+  return {scope:p.label,docs,matchingCount:all.length,truncated,partiesUnavailable,legalIdCount:ids.length,joinedMasterCount,recentCount:all.filter(d=>String(d.recorded_datetime||"")>=cutoffDate(now)).length};
 }
 const api={parcel,url,lookup,cutoffDate,DATA};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.Acris=api;

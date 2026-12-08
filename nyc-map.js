@@ -1,0 +1,228 @@
+/* Sitfish canvas basemap adapted for property markers. No bench locations or GPS data. */
+(function(root){"use strict";
+let atlasPromise;
+async function unpack(data){const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();}
+function loadShared(){
+  if(!atlasPromise)atlasPromise=fetch("data/nyc-map-atlas.json").then(r=>{if(!r.ok)throw Error("Map atlas unavailable");return r.json()}).then(async a=>{const [[rings,lines],names]=await Promise.all([unpack(a.atlas),unpack(a.streetNamesPacked)]);return {rings,lines,names};}).catch(e=>{atlasPromise=null;throw e});
+  return atlasPromise;
+}
+function create(container,{interactive=true,onSelect=()=>{},onError=()=>{}}={}){
+const map=document.createElement("canvas");map.style.cssText="display:block;width:100%;height:100%;touch-action:"+(interactive?"none":"auto");map.setAttribute("aria-label",interactive?"Transaction map. Drag to pan, pinch to zoom or rotate. Property details are also available from the feed.":"Transaction map preview");if(interactive)map.tabIndex=0;else map.setAttribute("aria-hidden","true");container.replaceChildren(map);
+const ctx=map.getContext("2d");
+const aspect = Math.cos(40.72 * Math.PI / 180);
+const gridPoint = (x, y) => [x * aspect, -y];
+const project = ([lon, lat]) => gridPoint((lon + 74.26) * 100000, (lat - 40.49) * 100000);
+
+const [west, south] = project([-74.263,40.492]), [east,north] = project([-73.695,40.921]);
+const middle = (a,b) => (a+b)/2;
+const clamp = (n,min,max) => Math.max(min, Math.min(max,n));
+
+let center=project([-73.855,40.725]),scale=0,w=0,h=0,minScale=.01,bearing=0,land=[],streets=[],labelStreets=[],pending=false,selected=null,points=[];
+const MAP_ROTATION=true,STREET_LABELS=true;
+const rotate = ([x,y], angle) => [x*Math.cos(angle)-y*Math.sin(angle), x*Math.sin(angle)+y*Math.cos(angle)];
+const screen = ([x,y]) => {
+  const [a,b] = rotate([x-center[0],y-center[1]],bearing);
+  return [a*scale+w/2,b*scale+h/2];
+};
+const world = ([x,y]) => {
+  const [a,b] = rotate([(x-w/2)/scale,(y-h/2)/scale],-bearing);
+  return [a+center[0],b+center[1]];
+};
+
+function constrain() {
+  const c = Math.abs(Math.cos(bearing)), s = Math.abs(Math.sin(bearing));
+  for (const [i,lo,hi,size] of [[0,west,east,w*c+h*s],[1,north,south,w*s+h*c]]) {
+    const half = size / (2*scale);
+    center[i] = hi-lo <= 2*half ? middle(lo,hi) : clamp(center[i],lo+half,hi-half);
+  }
+}
+
+function refresh(){if(!pending){pending=true;requestAnimationFrame(paint)}}
+function resize(){
+ const oldMin=minScale;w=map.clientWidth;h=map.clientHeight;if(!w||!h)return;
+ const dpr=Math.min(devicePixelRatio||1,3);map.width=Math.round(w*dpr);map.height=Math.round(h*dpr);
+ minScale=.95*Math.min(w/(east-west),h/(south-north));
+ scale=!scale||scale===oldMin?Math.max(minScale,.12):Math.max(minScale,scale);
+ constrain();refresh();
+}
+function paths(rings) {
+  const path = new Path2D();
+  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+  for (const ring of rings) {
+    for (let i=0;i<ring.length;i+=2) {
+      const [x,y]=gridPoint(ring[i],ring[i+1]);
+      if (!i) path.moveTo(x,y); else path.lineTo(x,y);
+      xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);
+    }
+  }
+  return {path,xmin,xmax,ymin,ymax};
+}
+
+async function loadAtlas() {
+  const {rings,lines,names}=await loadShared();
+  land = rings.map(paths);
+  streets = lines.map(([major,line]) => ({...paths([line]),major}));
+  refresh();
+  if (STREET_LABELS && names) {
+    try {
+      if (names.length !== lines.length) throw new Error('Street label atlas mismatch');
+      labelStreets = lines.flatMap(([major,line],i) => {
+        if (!names[i]) return [];
+        const points=[];
+        for(let j=0;j<line.length;j+=2) points.push(gridPoint(line[j],line[j+1]));
+        let best=0, anchor, angle;
+        for(let j=1;j<points.length;j++){
+          const [x,y]=points[j-1], [a,b]=points[j];
+          const length=Math.hypot(a-x,b-y);
+          if(length>best){best=length;anchor=[(x+a)/2,(y+b)/2];angle=Math.atan2(b-y,a-x);}
+        }
+        if(!anchor) return [];
+        const name=names[i].toUpperCase().replace(/\b(STREET|AVENUE|BOULEVARD|DRIVE|ROAD|PLACE|LANE|COURT|PARKWAY|TERRACE|HIGHWAY)\b/g, m=>({STREET:'ST',AVENUE:'AVE',BOULEVARD:'BLVD',DRIVE:'DR',ROAD:'RD',PLACE:'PL',LANE:'LN',COURT:'CT',PARKWAY:'PKWY',TERRACE:'TER',HIGHWAY:'HWY'}[m]));
+        return [{major,name,anchor,angle,length:best, ...streets[i]}];
+      }).sort((a,b)=>b.major-a.major||b.length-a.length);
+      refresh();
+    } catch(error) { console.warn('Street labels unavailable',error); }
+  }
+}
+
+// Screen-space labels stay readable and do not overlap one another.
+function drawStreetLabels(visible) {
+  if (!STREET_LABELS || scale < .12) return;
+  const occupied=[], recent=new Map();
+  ctx.save();
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineJoin='round';ctx.strokeStyle='#f2f0e7';ctx.lineWidth=4;
+  for (const road of labelStreets) {
+    if (!visible(road) || (!road.major && scale<.30)) continue;
+    const [x,y]=screen(road.anchor);
+    if(x<12||x>w-12||y<12||y>h-12) continue;
+    const previous=recent.get(road.name)||[];
+    if(previous.some(p=>Math.hypot(x-p[0],y-p[1])<180)) continue;
+    ctx.font='500 '+(road.major?'13px':'12px')+' "Helvetica Medium", "Helvetica Neue", Helvetica, Arial, sans-serif';
+    const width=ctx.measureText(road.name).width;
+    if(road.length*scale<Math.min(width*.65,52)) continue;
+    let a=Math.atan2(Math.sin(road.angle+bearing),Math.cos(road.angle+bearing));
+    if(a>Math.PI/2)a-=Math.PI;else if(a< -Math.PI/2)a+=Math.PI;
+    const c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));
+    const rx=(width/2+4)*c+9*s,ry=(width/2+4)*s+9*c;
+    const box=[x-rx,y-ry,x+rx,y+ry];
+    if(box[0]<2||box[1]<2||box[2]>w-2||box[3]>h-2) continue;
+    if(occupied.some(q=>q[0]<box[2]&&q[2]>box[0]&&q[1]<box[3]&&q[3]>box[1])) continue;
+    occupied.push(box);previous.push([x,y]);recent.set(road.name,previous);
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.strokeText(road.name,0,0);
+    ctx.fillStyle=road.major?'#41443c':'#56594f';ctx.fillText(road.name,0,0);ctx.restore();
+  }
+  ctx.restore();
+}
+
+function paint() {
+  pending=false;
+  if (!w || !h) return;
+  const dx=map.width/w,dy=map.height/h;
+  ctx.setTransform(dx,0,0,dy,0,0);
+  ctx.fillStyle='#ccdedf';ctx.fillRect(0,0,w,h);
+  const corners=[[0,0],[w,0],[w,h],[0,h]].map(world);
+  const left=Math.min(...corners.map(p=>p[0])),right=Math.max(...corners.map(p=>p[0]));
+  const top=Math.min(...corners.map(p=>p[1])),bottom=Math.max(...corners.map(p=>p[1]));
+  const visible = s => s.xmax>=left && s.xmin<=right && s.ymax>=top && s.ymin<=bottom;
+  ctx.save();ctx.translate(w/2,h/2);ctx.rotate(bearing);ctx.scale(scale,scale);ctx.translate(-center[0],-center[1]);
+  ctx.fillStyle='#f2f0e7';
+  for (const shape of land) if (visible(shape)) ctx.fill(shape.path,'evenodd');
+  for (const major of [0,1]) {
+    if (!major && scale < .047) continue;
+    ctx.strokeStyle=major?'#b8b4a8':(scale>.25?'#c6c5b9':'#d3d1c6');
+    ctx.lineWidth=(major?1.35:.8)/scale;
+    for (const street of streets) if (street.major===major && visible(street)) ctx.stroke(street.path);
+  }
+  ctx.restore();
+  drawStreetLabels(visible);
+  for (const p of points) {
+    const [x,y]=screen(p.world);
+    if(x<-20||y<-20||x>w+20||y>h+20)continue;
+    const radius=interactive?(p.count>1?13:7):3;
+    ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=p.key===selected?'#fff':'#a8edb5';ctx.fill();
+    ctx.lineWidth=interactive?2:1;ctx.strokeStyle=p.key===selected?'#1f9950':'#163e23';ctx.stroke();
+    if(interactive&&p.count>1){ctx.fillStyle='#102117';ctx.font='bold 12px Helvetica, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(p.count),x,y);}
+  }
+}
+
+function zoom(factor,anchor) {
+  const before=world(anchor);
+  scale=clamp(scale*factor,minScale,4);
+  const after=world(anchor);
+  center[0]+=before[0]-after[0];center[1]+=before[1]-after[1];
+}
+const fingers=new Map();
+let moved=false, origin;
+function gesture() {
+  const [a,b]=fingers.values();
+  if (!b) return {at:a,gap:0};
+  return {at:[middle(a[0],b[0]),middle(a[1],b[1])],gap:Math.hypot(a[0]-b[0],a[1]-b[1]),angle:Math.atan2(b[1]-a[1],b[0]-a[0])};
+}
+const point = e => {const r=map.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
+if(interactive){
+map.onpointerdown=e=>{
+  if(e.button!==0)return;
+  if(!fingers.size){moved=false;origin=point(e)}else moved=true;
+  fingers.set(e.pointerId,point(e));map.setPointerCapture(e.pointerId);
+};
+map.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return;
+  const old=gesture();fingers.set(e.pointerId,point(e));const next=gesture();
+  const p=point(e);moved ||= Math.hypot(p[0]-origin[0],p[1]-origin[1])>3;
+  if(!moved)return;
+  
+  const before=world(old.at);
+  if(old.gap>2 && next.gap>2){
+    scale=clamp(scale*next.gap/old.gap,minScale,4);
+    if(MAP_ROTATION){
+      const delta=next.angle-old.angle;
+      bearing=Math.atan2(Math.sin(bearing+delta),Math.cos(bearing+delta));
+    }
+  }
+  const after=world(next.at);
+  center[0]+=before[0]-after[0];center[1]+=before[1]-after[1];
+  constrain();refresh();
+};
+map.onpointerup=e=>{
+  if(!fingers.delete(e.pointerId))return;
+  if(!moved && !fingers.size){
+    let best=null,radius=19;const q=point(e);
+    points.forEach(p=>{const [x,y]=screen(p.world),d=Math.hypot(x-q[0],y-q[1]);if(d<radius){radius=d;best=p}});
+    if(best){selected=best.key;refresh();onSelect(best.key);}
+  }
+};
+map.onpointercancel=e=>{moved=true;fingers.delete(e.pointerId)};
+map.onlostpointercapture=e=>{if(fingers.delete(e.pointerId))moved=true;};
+map.onwheel=e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
+map.onkeydown=e=>{
+  const k=e.key;
+  if(k==='Escape'){selected=null;refresh();return}
+  if(k==='+'||k==='='||k==='-'){zoom(k==='-'?.7:1.4,[w/2,h/2]);}
+  else if(k.startsWith('Arrow')){
+    const d=rotate([k==='ArrowLeft'?-w/4:k==='ArrowRight'?w/4:0,k==='ArrowUp'?-h/4:k==='ArrowDown'?h/4:0],-bearing);
+    center[0]+=d[0]/scale;center[1]+=d[1]/scale;
+  } else return;
+  e.preventDefault();constrain();refresh();
+};
+}
+
+function fit(){
+ if(!w||!h)return;
+ const locations=points.length?points.map(p=>p.world):[project([-73.885,40.704]),project([-73.828,40.747])];
+ const xs=locations.map(p=>p[0]),ys=locations.map(p=>p[1]),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys);
+ bearing=0;center=[middle(a,b),middle(c,d)];
+ const padding=interactive?70:26;
+ scale=clamp(Math.min(Math.max(1,w-padding)/Math.max(1,b-a),Math.max(1,h-padding)/Math.max(1,d-c)),minScale,interactive?.95:.45);
+ constrain();refresh();
+}
+function setPoints(items,{fitView=false,selectedKey=null}={}){
+ points=items.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).map(p=>({...p,world:project([p.lon,p.lat])}));
+ selected=selectedKey;if(fitView)fit();else refresh();
+}
+function focus(lat,lon){center=project([lon,lat]);scale=Math.max(minScale,1.2);constrain();refresh()}
+const observer=new ResizeObserver(resize);observer.observe(container);resize();loadAtlas().catch(onError);
+return {setPoints,fit,resize,focus};
+}
+root.NYCMap={create};
+})(globalThis);

@@ -140,15 +140,17 @@ def search(target):
         def response_seen(r):
             if urlparse(r.url).hostname==HOST:
                 if r.status in (401,403,429,503):
-                    denied.append(r.status)
+                    denied.append((r.status, urlparse(r.url).path))
                 try: transferred[0]+=int(r.headers.get("content-length","0"))
                 except ValueError: pass
         page.on("response",response_seen)
         # No image downloads, tracking or document printing. No proxy or stealth.
         context.route("**/*",lambda route: route.abort() if route.request.resource_type in ("image","media","font") else route.continue_())
         def check():
-            if denied or transferred[0]>10*1024*1024:
-                raise RuntimeError("Access failure or conservative transfer limit; stopping")
+            if denied:
+                raise RuntimeError(f"ACRIS access response(s) {denied}; stopping without retry")
+            if transferred[0]>10*1024*1024:
+                raise RuntimeError(f"Conservative transfer limit reached ({transferred[0]} declared bytes); stopping without retry")
             return guard(page)
         try:
             page.goto(HOME,wait_until="domcontentloaded")

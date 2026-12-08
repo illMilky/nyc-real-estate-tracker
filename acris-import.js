@@ -48,6 +48,23 @@ function merge(existing,incoming){
 function read(storage){const x=JSON.parse(storage.getItem(KEY)||"[]");if(!Array.isArray(x))throw Error("Invalid saved deed archive");return x;}
 function save(storage,records){storage.setItem(KEY,JSON.stringify(records));}
 function weekly(records,w){return records.filter(x=>x.recorded_date>=w.start&&x.recorded_date<=w.today).sort((a,b)=>b.recorded_date.localeCompare(a.recorded_date)||a.address.localeCompare(b.address));}
-const api={parse,merge,read,save,weekly};
+function decodeLink(hash){
+  const prefix="#acris-v1=";
+  if(!hash.startsWith(prefix))throw Error("No ACRIS import data in link");
+  const encoded=hash.slice(prefix.length);
+  if(!/^[A-Za-z0-9_-]+$/.test(encoded)||encoded.length>32000)throw Error("Invalid or oversized import link");
+  let x;
+  try{
+    const raw=atob(encoded.replace(/-/g,"+").replace(/_/g,"/"));
+    x=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
+  }catch(e){throw Error("Invalid ACRIS import link");}
+  if(!x||x.v!==1||!Number.isInteger(x.count)||x.count<1||x.count>99||!Array.isArray(x.rows)||x.rows.length!==x.count)throw Error("Invalid ACRIS page count");
+  return {count:x.count,deeds:x.rows.map(r=>{
+    if(!Array.isArray(r)||r.length!==6||r.some(v=>typeof v!=="string"))throw Error("Invalid ACRIS row");
+    const [block,lot,crfn,documentDate,recordedDate,amount]=r;
+    return {borough:"QUEENS",block,lot,crfn,documentDate,recordedDate,amount};
+  })};
+}
+const api={parse,merge,read,save,weekly,decodeLink};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AcrisImport=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

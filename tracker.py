@@ -4,6 +4,7 @@ import json
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from collections import Counter
@@ -114,7 +115,7 @@ def normalize(row):
 def prior_scope(old):
     return set(old.get("neighborhood_scope", [])) or {s["neighborhood"] for s in old.get("transactions", [])}
 
-def reconcile(rows, old, today):
+def reconcile(rows, old, today, detection_et=None):
     previous = {r["id"]: r for r in old.get("transactions", [])}
     incoming = {}
     for row in rows:
@@ -125,6 +126,7 @@ def reconcile(rows, old, today):
             continue
         prev = previous.get(ident, {})
         sale.update(first_detected=prev.get("first_detected", today),
+                    first_detected_et=prev.get("first_detected_et", prev.get("first_detected", detection_et or today)),
                     baseline=prev.get("baseline", sale["neighborhood"] not in prior_scope(old)),
                     in_current_source=True, source_occurrences=1)
         incoming[ident] = sale
@@ -152,7 +154,7 @@ def main():
         print("Dataset unchanged")
         return
     version, rows = collect()
-    sales = reconcile(rows, old, today)
+    sales = reconcile(rows, old, today, datetime.now(ZoneInfo("America/New_York")).date().isoformat())
     active = [s for s in sales if s["in_current_source"]]
     result = {"schema_version": 1, "source": "NYC DOF Rolling Calendar Sales", "dataset_id": "usep-8jbt",
               "neighborhood_scope": list(NEIGHBORHOODS), "source_revision": version, "updated_at": datetime.now(timezone.utc).isoformat(),

@@ -8,5 +8,46 @@ test('bundled NYC street and label atlases correspond',()=>{
 test('map renderer exports interface and is free of bench coordinates and tile services',()=>{
  const s=fs.readFileSync('nyc-map.js','utf8');const ctx={};vm.runInNewContext(s,ctx);
  assert.equal(typeof ctx.NYCMap.create,'function');assert.doesNotMatch(s,/benches\.geojson|tile\.openstreetmap|navigator\.geolocation/);
- const html=fs.readFileSync('index.html','utf8');assert.match(html,/src="nyc-map\.js"/);assert.doesNotMatch(html,/leaflet\.js|L\.tileLayer/);assert.match(html,/AcrisImport\.parse/);
+ const html=fs.readFileSync('index.html','utf8');assert.match(html,/src="nyc-map\.js(?:\?[^"]*)?"/);assert.doesNotMatch(html,/leaflet\.js|L\.tileLayer/);assert.match(html,/AcrisImport\.parse/);
+});
+
+test('foreground GPS watch, pause, retry and stale callback protection',()=>{
+ const gps=require('./gps.js'),events=[],cleared=[],callbacks=[];
+ const g={watchPosition(ok,fail,options){callbacks.push({ok,fail,options});return callbacks.length-1;},clearWatch(id){cleared.push(id);}};
+ const watcher=gps.create(g,s=>events.push(s));
+ watcher.start();watcher.start();
+ assert.equal(callbacks.length,1);
+ assert.equal(events.at(-1).state,'locating');
+ assert.equal(callbacks[0].options.enableHighAccuracy,true);
+ callbacks[0].ok({coords:{latitude:40.72,longitude:-73.85,accuracy:12}});
+ assert.deepEqual(events.at(-1),{state:'ready',position:{lat:40.72,lon:-73.85,accuracy:12}});
+ watcher.stop();assert.deepEqual(cleared,[0]);
+ callbacks[0].ok({coords:{latitude:40.74,longitude:-73.86}});
+ assert.equal(events.at(-1).state,'paused');
+ watcher.start();callbacks[1].fail({code:1});assert.equal(events.at(-1).state,'denied');
+ watcher.restart();assert.deepEqual(cleared,[0,1]);assert.equal(events.at(-1).state,'locating');
+});
+test('GPS renderer keeps location independent of transaction points and supports recenter',()=>{
+ const s=fs.readFileSync('nyc-map.js','utf8');
+ const elements=[],frames=[];
+ const canvas={clientWidth:400,clientHeight:500,style:{},setAttribute(){},getContext(){return new Proxy({},{get:(o,k)=>o[k]||(()=>{})});},getBoundingClientRect(){return {left:0,top:0};},setPointerCapture(){}};
+ const container={replaceChildren(){},append(x){elements.push(x);}};
+ const ctx={document:{createElement(tag){return tag==='canvas'?canvas:{style:{},setAttribute(){}};}},ResizeObserver:class{observe(){}},devicePixelRatio:1,requestAnimationFrame:f=>frames.push(f),fetch:()=>new Promise(()=>{})};
+ vm.runInNewContext(s,ctx);
+ const m=ctx.NYCMap.create(container);
+ m.setPoints([{key:'deed',lat:40.71,lon:-73.85,count:1}],{fitView:true});
+ assert.equal(m.setLocation({lat:40.73,lon:-73.86}),true);
+ assert.equal(m.recenter(),true);
+ while(frames.length)frames.shift()();
+ assert.equal(elements[0].hidden,false);
+ assert.equal(elements[0].style.transform,'translate(183px,233px)');
+ canvas.onpointerdown({button:0,pointerId:1,clientX:100,clientY:100});
+ canvas.onpointermove({pointerId:1,clientX:150,clientY:100});
+ m.setLocation({lat:40.73,lon:-73.86});
+ while(frames.length)frames.shift()();
+ assert.notEqual(elements[0].style.transform,'translate(183px,233px)');
+ assert.equal(m.setLocation({lat:42,lon:-73.86}),false);
+ while(frames.length)frames.shift()();
+ assert.equal(elements[0].hidden,true);
+ assert.equal(m.recenter(),false);
 });

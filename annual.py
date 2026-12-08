@@ -39,7 +39,7 @@ def download(url):
 def file_year(url):
     path = urlparse(url).path.lower()
     name = path.rsplit("/", 1)[-1]
-    m = re.fullmatch(r"(20\d\d)_queens\.xlsx?", name)
+    m = re.fullmatch(r"(?:sales_)?(20\d\d)_queens\.xlsx?", name)
     if m:
         return int(m.group(1))
     m = re.fullmatch(r"sales_queens_(\d{2}|20\d\d)\.xlsx?", name)

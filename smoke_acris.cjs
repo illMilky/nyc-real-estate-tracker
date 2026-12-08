@@ -30,18 +30,19 @@ async function main(){
   };
   // Avoid unfiltered scans on very large datasets. The actual parcel lookup
   // verifies Legals, Master and Parties using the same predicates as the app.
-  const candidates=sales.transactions.filter(s=>s.in_current_source&&s.property_type==="CONDO"&&s.sale_price>1000).slice(0,3);
+  const eligible=sales.transactions.filter(s=>s.in_current_source&&s.sale_price>1000);
+  const candidates=[...eligible.filter(s=>s.property_type==="SINGLE FAMILY").slice(0,3),...eligible.filter(s=>s.property_type==="CONDO").slice(0,3)];
   let matches=0;
   for(const s of candidates){
     const r=await A.lookup(s,{fetcher,signal:deadline});
-    console.log("Test parcel: "+r.docs.length+" recent documents; truncated="+r.truncated);
+    console.log("Test parcel: "+r.legalIdCount+" legal IDs, "+r.joinedMasterCount+" master joins, "+r.docs.length+" deeds/mortgages, "+r.recentCount+" recorded in past year; truncated="+r.truncated);
     if(!r.docs.length)continue;
     if(r.partiesUnavailable)throw Error("Party lookup incomplete in targeted smoke test");
     if(!r.docs.some(d=>d.parties.length))throw Error("No joined party records returned for matched documents");
     matches+=r.docs.length;
     break;
   }
-  if(!matches)throw Error("No recent deed/mortgage joins in three test parcels; investigate coverage");
+  if(!matches)throw Error("No deed/mortgage joins in six test parcels; investigate coverage");
   console.log("Joined documents and party records verified: "+matches);
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

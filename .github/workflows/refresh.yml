@@ -1,0 +1,33 @@
+name: Refresh NYC sales
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 * * *'
+  push:
+    paths:
+      - tracker.py
+      - test_tracker.py
+      - .github/workflows/refresh.yml
+permissions:
+  contents: write
+concurrency:
+  group: nyc-sales-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test collector
+        run: python3 -m unittest -v
+      - name: Fetch DOF sales
+        run: python3 tracker.py
+      - name: Publish snapshot when changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/sales.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh official DOF sales snapshot"
+          git push

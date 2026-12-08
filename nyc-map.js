@@ -1,4 +1,4 @@
-/* Sitfish canvas basemap adapted for property markers. No bench locations or GPS data. */
+/* Sitfish canvas basemap adapted for property markers. No bench locations or persistent GPS data. */
 (function(root){"use strict";
 let atlasPromise;
 async function unpack(data){const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();}
@@ -8,6 +8,10 @@ function loadShared(){
 }
 function create(container,{interactive=true,onSelect=()=>{},onError=()=>{}}={}){
 const map=document.createElement("canvas");map.style.cssText="display:block;width:100%;height:100%;touch-action:"+(interactive?"none":"auto");map.setAttribute("aria-label",interactive?"Transaction map. Drag to pan, pinch to zoom or rotate. Property details are also available from the feed.":"Transaction map preview");if(interactive)map.tabIndex=0;else map.setAttribute("aria-hidden","true");container.replaceChildren(map);
+const ping=document.createElement(interactive?"button":"span");
+ping.className="gps-ping";ping.hidden=true;
+if(interactive){ping.type="button";ping.setAttribute("aria-label","Recenter on your location");ping.onclick=()=>recenter();}else ping.setAttribute("aria-hidden","true");
+container.append(ping);
 const ctx=map.getContext("2d");
 const aspect = Math.cos(40.72 * Math.PI / 180);
 const gridPoint = (x, y) => [x * aspect, -y];
@@ -18,6 +22,7 @@ const middle = (a,b) => (a+b)/2;
 const clamp = (n,min,max) => Math.max(min, Math.min(max,n));
 
 let center=project([-73.855,40.725]),scale=0,w=0,h=0,minScale=.01,bearing=0,land=[],streets=[],labelStreets=[],pending=false,selected=null,points=[];
+let current=null,follow=false;
 const MAP_ROTATION=true,STREET_LABELS=true;
 const rotate = ([x,y], angle) => [x*Math.cos(angle)-y*Math.sin(angle), x*Math.sin(angle)+y*Math.cos(angle)];
 const screen = ([x,y]) => {
@@ -144,6 +149,11 @@ function paint() {
     ctx.lineWidth=interactive?2:1;ctx.strokeStyle=p.key===selected?'#1f9950':'#163e23';ctx.stroke();
     if(interactive&&p.count>1){ctx.fillStyle='#102117';ctx.font='bold 12px Helvetica, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(p.count),x,y);}
   }
+  if(current){
+    const [x,y]=screen(current);
+    ping.hidden=x<0||x>w||y<0||y>h;
+    ping.style.transform="translate("+(x-17)+"px,"+(y-17)+"px)";
+  }else ping.hidden=true;
 }
 
 function zoom(factor,anchor) {
@@ -171,7 +181,7 @@ map.onpointermove=e=>{
   const old=gesture();fingers.set(e.pointerId,point(e));const next=gesture();
   const p=point(e);moved ||= Math.hypot(p[0]-origin[0],p[1]-origin[1])>3;
   if(!moved)return;
-  
+  follow=false;
   const before=world(old.at);
   if(old.gap>2 && next.gap>2){
     scale=clamp(scale*next.gap/old.gap,minScale,4);
@@ -194,7 +204,7 @@ map.onpointerup=e=>{
 };
 map.onpointercancel=e=>{moved=true;fingers.delete(e.pointerId)};
 map.onlostpointercapture=e=>{if(fingers.delete(e.pointerId))moved=true;};
-map.onwheel=e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
+map.onwheel=e=>{e.preventDefault();follow=false;zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
 map.onkeydown=e=>{
   const k=e.key;
   if(k==='Escape'){selected=null;refresh();return}
@@ -203,11 +213,12 @@ map.onkeydown=e=>{
     const d=rotate([k==='ArrowLeft'?-w/4:k==='ArrowRight'?w/4:0,k==='ArrowUp'?-h/4:k==='ArrowDown'?h/4:0],-bearing);
     center[0]+=d[0]/scale;center[1]+=d[1]/scale;
   } else return;
-  e.preventDefault();constrain();refresh();
+  follow=false;e.preventDefault();constrain();refresh();
 };
 }
 
 function fit(){
+ follow=false;
  if(!w||!h)return;
  const locations=points.length?points.map(p=>p.world):[project([-73.885,40.704]),project([-73.828,40.747])];
  const xs=locations.map(p=>p[0]),ys=locations.map(p=>p[1]),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys);
@@ -220,9 +231,24 @@ function setPoints(items,{fitView=false,selectedKey=null}={}){
  points=items.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).map(p=>({...p,world:project([p.lon,p.lat])}));
  selected=selectedKey;if(fitView)fit();else refresh();
 }
-function focus(lat,lon){center=project([lon,lat]);scale=Math.max(minScale,1.2);constrain();refresh()}
+function focus(lat,lon){follow=false;center=project([lon,lat]);scale=Math.max(minScale,1.2);constrain();refresh()}
+function setLocation(position){
+ const p=position&&Number.isFinite(position.lat)&&Number.isFinite(position.lon)?project([position.lon,position.lat]):null;
+ const valid=!!p&&p[0]>=west&&p[0]<=east&&p[1]>=north&&p[1]<=south;
+ current=valid?p:null;
+ if(current&&follow){center=[...current];constrain();}
+ refresh();return valid;
+}
+function recenter(){
+ if(!interactive)return false;
+ follow=true;
+ if(!current)return false;
+ bearing=0;center=[...current];scale=Math.max(minScale,.42);constrain();refresh();return true;
+}
+function cancelFollow(){follow=false;}
+
 const observer=new ResizeObserver(resize);observer.observe(container);resize();loadAtlas().catch(onError);
-return {setPoints,fit,resize,focus};
+return {setPoints,fit,resize,focus,setLocation,recenter,cancelFollow};
 }
 root.NYCMap={create};
 })(globalThis);

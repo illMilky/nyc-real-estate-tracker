@@ -1,0 +1,59 @@
+name: Validate daily ACRIS collector
+on:
+  push:
+    paths:
+      - acris_daily.py
+      - test_acris_daily.py
+      - .github/workflows/acris-daily.yml
+  workflow_dispatch:
+    inputs:
+      recording_date:
+        description: 'Completed recording date (YYYY-MM-DD)'
+        required: true
+        type: string
+      live_test:
+        description: 'Run one authorized live search (otherwise offline tests only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: acris-direct-test
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate parser and authorization guard
+        run: python3 -m unittest -v test_acris_daily
+  live:
+    needs: offline
+    if: github.event_name == 'workflow_dispatch' && inputs.live_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require confirmed DOF authorization
+        env:
+          ACRIS_AUTOMATION_AUTHORIZED: ${{ vars.ACRIS_AUTOMATION_AUTHORIZED }}
+        run: |
+          if [ "$ACRIS_AUTOMATION_AUTHORIZED" != yes ]; then
+            echo "DOF authorization has not been confirmed. No ACRIS request made."
+            exit 1
+          fi
+      - name: Install browser automation
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Run single-day test only
+        env:
+          ACRIS_AUTOMATION_AUTHORIZED: ${{ vars.ACRIS_AUTOMATION_AUTHORIZED }}
+          RECORDING_DATE: ${{ inputs.recording_date }}
+        run: python3 acris_daily.py --date "$RECORDING_DATE" --output "$RUNNER_TEMP/acris-test.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acris-deed-test
+          path: ${{ runner.temp }}/acris-test.json
+          retention-days: 3

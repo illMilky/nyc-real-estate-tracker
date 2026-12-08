@@ -5,6 +5,7 @@ on:
       - acris-import.js
       - test_acris_import.cjs
       - index.html
+      - import.html
       - .github/workflows/acris-import.yml
   workflow_dispatch:
 permissions:
@@ -21,7 +22,9 @@ jobs:
           python3 - <<'PY'
           import re
           from pathlib import Path
-          html=Path('index.html').read_text()
-          Path('/tmp/tracker-inline.js').write_text('\n'.join(re.findall(r'<script>(.*?)</script>',html,re.S)))
+          for name in ('index','import'):
+              html=Path(name+'.html').read_text()
+              Path('/tmp/'+name+'-inline.js').write_text('\n'.join(re.findall(r'<script>(.*?)</script>',html,re.S)))
           PY
-          node --check /tmp/tracker-inline.js
+          node --check /tmp/index-inline.js
+          node --check /tmp/import-inline.js

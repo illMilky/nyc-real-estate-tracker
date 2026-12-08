@@ -52,6 +52,26 @@ function merge(existing,incoming){
 function read(storage){const x=JSON.parse(storage.getItem(KEY)||"[]");if(!Array.isArray(x))throw Error("Invalid saved deed archive");return x;}
 function save(storage,records){storage.setItem(KEY,JSON.stringify(records));}
 function weekly(records,w){return records.filter(x=>x.recorded_date>=w.start&&x.recorded_date<=w.today).sort((a,b)=>b.recorded_date.localeCompare(a.recorded_date)||a.address.localeCompare(b.address));}
+// Presentation only: keep all imported CRFN/BBL rows in the archive.
+function transactions(records){
+  const groups=new Map();
+  for(const row of records){
+    if(!row||!/^\d{13}$/.test(row.crfn))continue;
+    if(!groups.has(row.crfn))groups.set(row.crfn,new Map());
+    const lots=groups.get(row.crfn);
+    if(!lots.has(row.bbl))lots.set(row.bbl,row);
+  }
+  const result=[];
+  for(const lots of groups.values()){
+    const items=[...lots.values()].sort((a,b)=>String(a.address).localeCompare(String(b.address))||a.bbl.localeCompare(b.bbl));
+    const first=items[0],amount=first.document_amount;
+    if(!Number.isFinite(amount)||amount<=1000)continue;
+    // Conflicting document-level metadata must not produce an arbitrary price.
+    if(items.some(x=>x.document_amount!==amount||x.recorded_date!==first.recorded_date||x.sale_date!==first.sale_date))continue;
+    result.push({...first,lots:items});
+  }
+  return result.sort((a,b)=>b.recorded_date.localeCompare(a.recorded_date)||a.address.localeCompare(b.address)||a.crfn.localeCompare(b.crfn));
+}
 function decodeLink(hash){
   const prefix="#acris-v1=";
   if(!hash.startsWith(prefix))throw Error("No ACRIS import data in link");
@@ -78,6 +98,6 @@ function decodeHandoff(text){
   if(url.protocol!=="https:"||url.hostname!=="illmilky.github.io"||url.pathname!=="/nyc-real-estate-tracker/import.html")throw Error("Unexpected import link");
   return decodeLink(url.hash);
 }
-const api={parse,merge,read,save,weekly,decodeLink,decodeHandoff,propertyType};
+const api={parse,merge,read,save,weekly,decodeLink,decodeHandoff,propertyType,transactions};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AcrisImport=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

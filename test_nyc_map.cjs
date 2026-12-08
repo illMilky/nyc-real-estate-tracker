@@ -51,3 +51,13 @@ test('GPS renderer keeps location independent of transaction points and supports
  assert.equal(elements[0].hidden,true);
  assert.equal(m.recenter(),false);
 });
+
+test('Parking Hunters compass is a bottom-right map overlay, not a header button',()=>{
+ const html=fs.readFileSync('index.html','utf8'),s=fs.readFileSync('nyc-map.js','utf8');
+ assert.match(html,/<div class="full-map-stage"><div id="map"><\/div><button type="button" id="recenterMap"[^>]*>N<span aria-hidden="true">▲<\/span>/);
+ assert.match(html,/#recenterMap\{position:absolute;bottom:max\(16px,env\(safe-area-inset-bottom\)\);right:12px/);
+ assert.match(html,/\$\("recenterMap"\)\.onclick=.*map\.recenter\(\)/);
+ assert.match(s,/compass\.style\.transform="rotate\("\+bearing\+"rad\)"/);
+ const recenter=s.slice(s.indexOf('function recenter(){'),s.indexOf('function cancelFollow(){'));
+ assert.doesNotMatch(recenter,/bearing\s*=|scale\s*=/);
+});

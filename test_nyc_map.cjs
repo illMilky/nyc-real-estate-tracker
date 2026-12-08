@@ -8,7 +8,7 @@ test('bundled NYC street and label atlases correspond',()=>{
 test('map renderer exports interface and is free of bench coordinates and tile services',()=>{
  const s=fs.readFileSync('nyc-map.js','utf8');const ctx={};vm.runInNewContext(s,ctx);
  assert.equal(typeof ctx.NYCMap.create,'function');assert.doesNotMatch(s,/benches\.geojson|tile\.openstreetmap|navigator\.geolocation/);
- const html=fs.readFileSync('index.html','utf8');assert.match(html,/src="nyc-map\.js(?:\?[^"]*)?"/);assert.doesNotMatch(html,/leaflet\.js|L\.tileLayer/);assert.match(html,/AcrisImport\.parse/);
+ const html=fs.readFileSync('index.html','utf8');assert.match(html,/src="nyc-map\.js(?:\?[^"]*)?"/);assert.doesNotMatch(html,/leaflet\.js|L\.tileLayer/);assert.match(html,/AcrisImport\.transactions\(rows\.filter/);assert.match(html,/fetch\(PUBLIC_FEED,/);assert.doesNotMatch(html,/AcrisImport\.read\(localStorage\)/);
 });
 
 test('foreground GPS watch, pause, retry and stale callback protection',()=>{

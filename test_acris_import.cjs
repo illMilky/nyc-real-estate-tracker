@@ -12,3 +12,11 @@ function link(rows,count=rows.length){return "#acris-v1="+Buffer.from(JSON.strin
 const tuple=[r.block,r.lot,r.crfn,r.documentDate,r.recordedDate,r.amount];
 test("direct link round trip: 89 rows",()=>{const rows=Array.from({length:89},(_,i)=>[String(i+1),"1",String(2026000000001+i),r.documentDate,r.recordedDate,r.amount]);const h=link(rows);assert.ok(h.length<16000);const x=a.decodeLink(h);assert.equal(x.count,89);assert.equal(a.parse(x,directory).local_documents,89);});
 test("direct link rejects malformed or oversized pages",()=>{assert.throws(()=>a.decodeLink(link([tuple],89)));assert.throws(()=>a.decodeLink(link(Array(100).fill(tuple))));assert.throws(()=>a.decodeLink("#acris-v1="+ "a".repeat(32001)));assert.throws(()=>a.decodeLink(link([["1"]])));assert.throws(()=>a.decodeLink("#wrong=123"));});
+
+test("clipboard recovery accepts original JSON or full direct URL",()=>{
+ const hash=link([tuple]);
+ assert.deepEqual(a.decodeHandoff("https://illmilky.github.io/nyc-real-estate-tracker/import.html"+hash),a.decodeLink(hash));
+ assert.deepEqual(a.decodeHandoff(JSON.stringify(input(r))),input(r));
+ assert.throws(()=>a.decodeHandoff("https://example.com/import.html"+hash));
+ assert.throws(()=>a.decodeHandoff("https://illmilky.github.io/nyc-real-estate-tracker/import.html"));
+});

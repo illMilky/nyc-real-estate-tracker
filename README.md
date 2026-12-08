@@ -1,1 +1,5 @@
-# nyc-real-estate-tracker
+# NYC Real Estate Tracker
+
+Phase 1: Forest Hills and Rego Park. Official [NYC DOF Rolling Calendar Sales](https://data.cityofnewyork.us/d/usep-8jbt), dataset usep-8jbt. Daily checks at 13:17 UTC; source updates monthly. GitHub Actions writes data/sales.json when the source revision changes. No Cloudflare service needed.
+
+Run `python3 -m unittest -v` then `python3 tracker.py`. A successful initial run creates the baseline. Subsequent revisions preserve first detection dates and retain older records outside the current source. Exact transaction-key collisions are grouped with source_occurrences; identical same-day sales may be indistinguishable. A corrected transaction key may appear as new and its previous version as absent; archival does not establish a reversal or deletion. Neighborhood is DOF-defined, not an independently verified geographic boundary. Nominal sales ($0–$1,000) are flagged, not excluded; other prices are not automatically certified arm's-length. Square footage is property-level, not guaranteed unit-level. No ACRIS, PLUTO, UI or dashboard integration yet.

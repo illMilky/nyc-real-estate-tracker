@@ -1,0 +1,9 @@
+const test=require("node:test"),assert=require("node:assert/strict"),a=require("./acris-import.js");
+const directory={parcels:Object.fromEntries(Array.from({length:1000},(_,i)=>["4"+String(i+1).padStart(5,"0")+"0001",{neighborhood:"FOREST HILLS",address:"TEST",lat:40.72,lon:-73.84}]))};
+const r={borough:"QUEENS",block:"1",lot:"1",crfn:"2026000000001",documentDate:"11/17/2026",recordedDate:"12/4/2026 3:15:04 PM",amount:"735,000"};
+const input=(...deeds)=>({count:deeds.length,deeds});
+test("exact match and repeated CRFN on different lots",()=>{const x=a.parse(input(r,{...r,block:"2"},{...r,block:"5000"}),directory);assert.equal(x.local.length,2);assert.equal(x.local_documents,1);assert.equal(x.document_count,1);assert.equal(x.unmatched_lots,1);assert.equal(x.local[0].document_amount,735000);assert.equal(x.day,"2026-12-04");});
+test("duplicate import and conflict",()=>{const x=a.parse(input(r),directory);const m=a.merge([],x);assert.equal(m.added,1);assert.equal(a.merge(m.records,x).added,0);assert.throws(()=>a.merge(m.records,a.parse(input({...r,amount:"1"}),directory)));});
+test("weekly reset preserves archive",()=>{const x=a.parse(input(r),directory);assert.equal(a.weekly(x.local,{start:"2026-12-07",today:"2026-12-07"}).length,0);assert.equal(x.local.length,1);});
+test("reject bad counts and dates",()=>{assert.throws(()=>a.parse({count:89,deeds:[r]},directory));assert.throws(()=>a.parse(input({...r,recordedDate:"2/30/2026"}),directory));assert.throws(()=>a.parse(input(r,{...r,recordedDate:"12/5/2026"}),directory));});
+test("zero amount and local storage",()=>{const x=a.parse(input({...r,amount:"0"}),directory);assert.equal(x.local[0].document_amount,0);const m=new Map(),s={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};a.save(s,x.local);assert.deepEqual(a.read(s),x.local);});

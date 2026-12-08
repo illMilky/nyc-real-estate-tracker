@@ -3,9 +3,9 @@ const directory={parcels:Object.fromEntries(Array.from({length:1000},(_,i)=>["4"
 const r={borough:"QUEENS",block:"1",lot:"1",crfn:"2026000000001",documentDate:"11/17/2026",recordedDate:"12/4/2026 3:15:04 PM",amount:"735,000"};
 const input=(...deeds)=>({count:deeds.length,deeds});
 test("exact match and repeated CRFN on different lots",()=>{const x=a.parse(input(r,{...r,block:"2"},{...r,block:"5000"}),directory);assert.equal(x.local.length,2);assert.equal(x.local_documents,1);assert.equal(x.document_count,1);assert.equal(x.unmatched_lots,1);assert.equal(x.local[0].document_amount,735000);assert.equal(x.day,"2026-12-04");});
-test("duplicate import and conflict",()=>{const x=a.parse(input(r),directory);const m=a.merge([],x);assert.equal(m.added,1);assert.equal(a.merge(m.records,x).added,0);assert.throws(()=>a.merge(m.records,a.parse(input({...r,amount:"1"}),directory)));});
+test("duplicate import and conflict",()=>{const x=a.parse(input(r),directory);const m=a.merge([],x);assert.equal(m.added,1);assert.equal(a.merge(m.records,x).added,0);const c=a.merge(m.records,a.parse(input({...r,amount:"1"}),directory));assert.deepEqual(c.conflicts,[r.crfn]);assert.deepEqual(c.records,m.records);});
 test("weekly reset preserves archive",()=>{const x=a.parse(input(r),directory);assert.equal(a.weekly(x.local,{start:"2026-12-07",today:"2026-12-07"}).length,0);assert.equal(x.local.length,1);});
-test("reject bad counts and dates",()=>{assert.throws(()=>a.parse({count:89,deeds:[r]},directory));assert.throws(()=>a.parse(input({...r,recordedDate:"2/30/2026"}),directory));assert.throws(()=>a.parse(input(r,{...r,recordedDate:"12/5/2026"}),directory));});
+test("reject bad counts and dates",()=>{assert.throws(()=>a.parse({count:89,deeds:[r]},directory));assert.throws(()=>a.parse(input({...r,recordedDate:"2/30/2026"}),directory));assert.throws(()=>a.parse(input({...r,recordedDate:"invalid"}),directory));});
 test("zero amount and local storage",()=>{const x=a.parse(input({...r,amount:"0"}),directory);assert.equal(x.local[0].document_amount,0);const m=new Map(),s={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};a.save(s,x.local);assert.deepEqual(a.read(s),x.local);});
 
 function link(rows,count=rows.length){return "#acris-v1="+Buffer.from(JSON.stringify({v:1,count,rows})).toString("base64url");}
@@ -55,4 +55,37 @@ test("same address with different CRFNs remains separate; repeated lot collapses
 test("inconsistent amount on different lots is not displayed as a confirmed amount",()=>{
  const x=a.parse(input(r,{...r,block:"2"}),directory);
  assert.equal(a.transactions([x.local[0],{...x.local[1],document_amount:1}]).length,0);
+});
+
+test("multi-day old plus new, repeat, and missing rows never delete",()=>{
+ const old=a.parse(input(r),directory);
+ const initial=a.merge([],old).records;
+ const newer={...r,crfn:"2026000000002",recordedDate:"12/5/2026"};
+ const batch=a.parse(input(r,newer,newer),directory);
+ assert.deepEqual(batch.days,["2026-12-04","2026-12-05"]);
+ assert.equal(batch.day,"2026-12-05");
+ const m=a.merge(initial,batch);
+ assert.equal(m.addedDeeds,1);assert.equal(m.existingDeeds,1);assert.equal(a.transactions(m.records).length,2);
+ assert.equal(a.merge(m.records,batch).added,0);
+ assert.equal(a.merge(m.records,old).records.length,2);
+});
+test("conflicting deed does not block other new deeds",()=>{
+ const old=a.merge([],a.parse(input(r),directory)).records;
+ const bad={...r,block:"2",amount:"123"};
+ const good={...r,crfn:"2026000000003",recordedDate:"12/6/2026"};
+ const m=a.merge(old,a.parse(input(bad,good),directory));
+ assert.deepEqual(m.conflicts,[r.crfn]);assert.equal(m.addedDeeds,1);assert.equal(m.records.length,2);
+ assert.equal(m.records[0].document_amount,735000);
+ const c=a.merge(old,a.parse(input(r,bad,good),directory));
+ assert.deepEqual(c.conflicts,[r.crfn]);assert.equal(c.addedDeeds,1);assert.equal(c.records.length,2);
+});
+test("new lot on existing deed is retained without incrementing deed count",()=>{
+ const old=a.merge([],a.parse(input(r),directory)).records;
+ const m=a.merge(old,a.parse(input({...r,block:"2"}),directory));
+ assert.equal(m.added,1);assert.equal(m.addedDeeds,0);assert.equal(m.existingDeeds,1);
+ assert.equal(a.transactions(m.records).length,1);assert.equal(a.transactions(m.records)[0].lots.length,2);
+});
+test("rolling archive keeps exactly 30 calendar dates including today",()=>{
+ const records=[{recorded_date:"2026-11-08"},{recorded_date:"2026-11-09"},{recorded_date:"2026-12-08"},{recorded_date:"2026-12-09"}];
+ assert.deepEqual(a.retain(records,"2026-12-08"),records.slice(1,3));
 });

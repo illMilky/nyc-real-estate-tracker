@@ -67,7 +67,8 @@ def enrich(sales, old, today, revision):
         if migration or baseline:
             continue
         if not p:
-            events.append({"type": "DISCOVERED", "id": s["id"]})
+            if not s.get("baseline"):
+                events.append({"type": "DISCOVERED", "id": s["id"]})
         elif p["in_current_source"] != s["in_current_source"]:
             events.append({"type": "REAPPEARED" if s["in_current_source"] else "LEFT_SOURCE",
                            "id": s["id"], "record_status": status})
@@ -87,7 +88,7 @@ def enrich(sales, old, today, revision):
             key = (s["property_id"], s["sale_date"])
             if p and p["in_current_source"] and not s["in_current_source"]:
                 removed[key].append(s)
-            elif not p and s["in_current_source"]:
+            elif not p and s["in_current_source"] and not s.get("baseline"):
                 added[key].append(s)
         for key in sorted(removed.keys() & added.keys()):
             if len(removed[key]) == len(added[key]) == 1:

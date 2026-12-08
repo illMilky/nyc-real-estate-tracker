@@ -76,6 +76,24 @@ def deduplicate(rows):
         d["lots"][row["bbl"]]=lot
     return sorted(({**d,"lots":list(d["lots"].values())} for d in docs.values()),key=lambda d:(d["recorded_at_et"],d["crfn"]),reverse=True)
 
+def match_documents(docs, parcels):
+    """Only exact parcel matches. Never infer an area from a nearby lot."""
+    matched=[]
+    unmatched=0
+    for d in docs:
+        lots=[]
+        for lot in d["lots"]:
+            parcel=parcels.get(lot["bbl"])
+            if parcel is None:
+                unmatched+=1
+                continue
+            if parcel["neighborhood"] not in ("FOREST HILLS","REGO PARK","KEW GARDENS"):
+                raise ValueError("Unexpected directory neighborhood")
+            lots.append({**lot,**{k:parcel[k] for k in ("neighborhood","address","lat","lon") if k in parcel}})
+        if lots:
+            matched.append({**d,"lots":lots,"total_document_lots":len(d["lots"])})
+    return matched,unmatched
+
 def validate_range(text, row_count, expected_start):
     m=re.search(r"Records\s+(\d+)\s*[-–]\s*(\d+)",text,re.I)
     if not m:
@@ -197,13 +215,20 @@ def main():
     from zoneinfo import ZoneInfo
     if args.date>=datetime.now(ZoneInfo("America/New_York")).date():
         raise SystemExit("Use a completed New York calendar day")
+    # Do not access ACRIS unless our neighborhood directory is available.
+    directory=json.loads((Path(__file__).resolve().parent/"data"/"parcels.json").read_text())
+    parcels=directory["parcels"]
+    if not parcels:
+        raise ValueError("Empty parcel directory")
     rows=search(args.date)
     docs=deduplicate(rows)
+    matched,unmatched=match_documents(docs,parcels)
     out={"recording_date":args.date.isoformat(),"source":"ACRIS public document type search",
-         "borough":"QUEENS","document_type":"DEED","row_count":len(rows),"unique_documents":len(docs),"documents":docs}
+         "borough":"QUEENS","document_type":"DEED","row_count":len(rows),"unique_documents":len(docs),
+         "local_documents":len(matched),"unmatched_lots":unmatched,"scope":directory["scope"],"documents":matched}
     path=Path(args.output)
     path.write_text(json.dumps(out,indent=2)+"\n")
-    print(f"Validated {len(rows)} parcel rows / {len(docs)} unique documents. Test output only; no feed publication.")
+    print(f"Validated {len(rows)} parcel rows / {len(docs)} unique documents; {len(matched)} matched local deeds. Test output only; no feed publication.")
 
 if __name__=="__main__":
     main()

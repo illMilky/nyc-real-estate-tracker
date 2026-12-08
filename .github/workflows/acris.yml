@@ -1,0 +1,28 @@
+name: Validate ACRIS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - acris.js
+      - test_acris.cjs
+      - smoke_acris.cjs
+      - index.html
+      - .github/workflows/acris.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check code and offline tests
+        run: |
+          node --check acris.js
+          node --test test_acris.cjs
+          node -e 'const fs=require("fs");for(const m of fs.readFileSync("index.html","utf8").matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(m[1])'
+      - name: Test live NYC ACRIS APIs
+        run: node smoke_acris.cjs

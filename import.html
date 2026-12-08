@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Import ACRIS Deeds</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b130e;color:#a8edb5;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}main{max-width:600px;padding:20px;margin:auto}h1{font-size:20px}p{margin:10px 0}button,a{font:inherit;color:inherit}button{display:block;width:100%;padding:14px;border:1px solid #45694e;background:#101b13;min-height:48px;margin:12px 0}button:disabled{opacity:.45}li{padding:8px 0;border-bottom:1px solid #294333}ul{padding-left:20px}.muted{color:#90b59a;font-size:12px}#error{white-space:pre-wrap;overflow-wrap:anywhere}textarea{display:block;width:100%;min-height:90px;background:#101b13;color:inherit;border:1px solid #45694e;font:inherit;padding:10px}[hidden]{display:none!important}
-</style></head><body><main><h1>ACRIS / DIRECT IMPORT</h1><p id="status" role="status">VALIDATING PAGE…</p><ul id="preview"></ul><p class="muted">One results page per import. Only amounts above $1,000 appear in the preview and feed; all matched lots are retained. Document amounts are not verified sale prices. Unmatched lots may be outside the area or unresolved. Data stays in this browser; this page does not contact ACRIS.</p><button id="save" disabled>CONFIRM IMPORT &amp; OPEN TRACKER</button><p id="error" role="alert"></p><section id="recovery" hidden><button id="paste">IMPORT FROM CLIPBOARD</button><details id="manual" open><summary>Paste shortcut data here</summary><textarea id="input" placeholder="Touch and hold here, then tap Paste" aria-label="ACRIS shortcut result or import link"></textarea><button id="validate">VALIDATE PASTED DATA</button></details></section><a id="cancel" href="index.html">CANCEL / OPEN TRACKER</a></main>
+#quickImport{padding:20px}#quickImport textarea{min-height:140px;font-size:16px}#quickImport button[data-state=success]{color:#a8edb5;border-color:#a8edb5}#quickError{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffaaa5;font-size:12px;margin:0}
+</style></head><body><main id="quickImport" hidden><form id="quickForm"><textarea id="quickInput" placeholder="Paste transaction data" aria-label="Paste ACRIS transaction data" required></textarea><button id="quickButton" type="submit">IMPORT</button><p id="quickError" role="alert" hidden></p><span id="quickStatus" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></span></form></main><main id="legacyImport"><h1>ACRIS / DIRECT IMPORT</h1><p id="status" role="status">VALIDATING PAGE…</p><ul id="preview"></ul><p class="muted">One results page per import. Only amounts above $1,000 appear in the preview and feed; all matched lots are retained. Document amounts are not verified sale prices. Unmatched lots may be outside the area or unresolved. Data stays in this browser; this page does not contact ACRIS.</p><button id="save" disabled>CONFIRM IMPORT &amp; OPEN TRACKER</button><p id="error" role="alert"></p><section id="recovery" hidden><button id="paste">IMPORT FROM CLIPBOARD</button><details id="manual" open><summary>Paste shortcut data here</summary><textarea id="input" placeholder="Touch and hold here, then tap Paste" aria-label="ACRIS shortcut result or import link"></textarea><button id="validate">VALIDATE PASTED DATA</button></details></section><a id="cancel" href="index.html">CANCEL / OPEN TRACKER</a></main>
 <script src="weekly.js?v=20261207-mmddyyyy"></script><script src="acris-import.js?v=20261207-transactions"></script>
 <script>
 "use strict";
@@ -60,6 +61,31 @@ function startImport(){
  if(value)prepare(value);
  else{$("status").textContent="IMPORT NOT READY";$("error").textContent="Run ACRIS Daily in Safari, then paste its copied JSON below. No long import link needed."; $("recovery").hidden=false;}
 }
-window.addEventListener("hashchange",startImport);
-startImport();
+if(new URLSearchParams(location.search).has("clipboard")&&!location.hash){
+ $("legacyImport").hidden=true;$("quickImport").hidden=false;
+ const form=$("quickForm"),input=$("quickInput"),button=$("quickButton"),error=$("quickError"),status=$("quickStatus");
+ let busy=false,feedbackTimer;
+ function resetFeedback(){clearTimeout(feedbackTimer);button.textContent="IMPORT";delete button.dataset.state;}
+ input.addEventListener("input",()=>{if(!busy){resetFeedback();error.hidden=true;status.textContent="";}});
+ form.addEventListener("submit",async event=>{
+   event.preventDefault();if(busy)return;
+   resetFeedback();error.hidden=true;status.textContent="";busy=true;button.disabled=true;input.readOnly=true;button.textContent="IMPORTING…";
+   try{
+     const payload=AcrisImport.decodeHandoff(input.value);
+     const response=await fetch("data/parcels.json",{cache:"no-cache"});
+     if(!response.ok)throw Error("Parcel directory unavailable");
+     const candidate=AcrisImport.parse(payload,await response.json());
+     if(candidate.day>WeeklySales.nyDate())throw Error("Future recording date");
+     const merged=AcrisImport.merge(AcrisImport.read(localStorage),candidate);
+     AcrisImport.save(localStorage,merged.records);
+     forget();input.value="";button.textContent="✓ IMPORTED";button.dataset.state="success";status.textContent="Import complete";
+     feedbackTimer=setTimeout(resetFeedback,1800);
+   }catch(e){
+     resetFeedback();error.textContent=String(e.message||e);error.hidden=false;
+   }finally{busy=false;button.disabled=false;input.readOnly=false;}
+ });
+}else{
+ window.addEventListener("hashchange",startImport);
+ startImport();
+}
 </script></body></html>

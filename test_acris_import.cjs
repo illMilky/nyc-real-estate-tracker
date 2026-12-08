@@ -24,7 +24,9 @@ test("clipboard recovery accepts original JSON or full direct URL",()=>{
 test("single feed and property detail access",()=>{
  const fs=require("node:fs"),html=fs.readFileSync("index.html","utf8");
  assert.doesNotMatch(html,/id="salesMode"|id="deedsMode"|sourceMode/);
- assert.match(html,/IMPORT DAILY TRANSACTIONS/);
+ assert.match(html,/https:\/\/acris-public-feed\.kavishb96\.workers\.dev\/transactions\.json/);
+ assert.doesNotMatch(html,/id="importOpen"|AcrisImport\.read\(localStorage\)/);
+ assert.match(html,/LAST 30 DAYS/);
  assert.match(html,/AcrisImport\.weekly\(localDeeds/);
  assert.match(html,/archive\.parcels\?\.\[s\.bbl\]/);
  assert.match(html,/r\.append\(historyPanel\(lot\),acrisPanel\(lot\)\)/);

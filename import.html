@@ -61,7 +61,34 @@ function startImport(){
  if(value)prepare(value);
  else{$("status").textContent="IMPORT NOT READY";$("error").textContent="Run ACRIS Daily in Safari, then paste its copied JSON below. No long import link needed."; $("recovery").hidden=false;}
 }
-if(new URLSearchParams(location.search).has("clipboard")&&!location.hash){
+const dashboardOrigin="https://personal-dashboard.kavishb96.workers.dev";
+if(new URLSearchParams(location.search).has("dashboard")&&window.opener&&!location.hash){
+ $("legacyImport").hidden=true;$("quickImport").hidden=false;
+ $("quickForm").hidden=true;
+ const note=document.createElement("p");note.setAttribute("role","status");note.textContent="IMPORTING…";$("quickImport").append(note);
+ const openerWindow=window.opener;
+ let busy=false;
+ window.addEventListener("message",async event=>{
+   if(event.origin!==dashboardOrigin||event.source!==openerWindow||event.data?.type!=="acris:import"||typeof event.data.value!=="string"||busy)return;
+   busy=true;
+   const id=event.data.id;
+   try{
+     const payload=AcrisImport.decodeHandoff(event.data.value);
+     const response=await fetch("data/parcels.json",{cache:"no-cache"});
+     if(!response.ok)throw Error("Parcel directory unavailable");
+     const candidate=AcrisImport.parse(payload,await response.json());
+     if(candidate.day>WeeklySales.nyDate())throw Error("Future recording date");
+     const merged=AcrisImport.merge(AcrisImport.read(localStorage),candidate);
+     AcrisImport.save(localStorage,merged.records);
+     forget();note.textContent="✓ IMPORTED";
+     openerWindow.postMessage({type:"acris:result",id,ok:true},dashboardOrigin);
+   }catch(e){
+     note.textContent=String(e.message||e);
+     openerWindow.postMessage({type:"acris:result",id,ok:false,error:String(e.message||e)},dashboardOrigin);
+   }
+ });
+ openerWindow.postMessage({type:"acris:ready"},dashboardOrigin);
+}else if(new URLSearchParams(location.search).has("clipboard")&&!location.hash){
  $("legacyImport").hidden=true;$("quickImport").hidden=false;
  const form=$("quickForm"),input=$("quickInput"),button=$("quickButton"),error=$("quickError"),status=$("quickStatus");
  let busy=false,feedbackTimer;

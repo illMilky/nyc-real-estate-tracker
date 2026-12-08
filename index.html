@@ -12,8 +12,8 @@
 #importDialog textarea{width:100%;min-height:140px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--border);padding:10px}#importDialog button{margin-top:8px}#sourceTabs button{font-size:12px}#importStatus{white-space:pre-wrap;overflow-wrap:anywhere}#archiveDay{width:100%;margin-bottom:8px}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
-<div class="tabs" id="sourceTabs"><button id="importOpen">IMPORT DAILY TRANSACTIONS</button></div><h2 class="feed-heading" id="feedHeading">THIS WEEK / NEW TRANSACTIONS</h2><select id="archiveDay" aria-label="Deed recording date"><option value="">THIS WEEK</option></select>
-<div class="filters"><input id="query" placeholder="SEARCH ADDRESS / UNIT" aria-label="Search address or unit"><select id="area" aria-label="Neighborhood"><option value="">ALL NEIGHBORHOODS</option><option>FOREST HILLS</option><option>REGO PARK</option><option>KEW GARDENS</option></select><select id="type" aria-label="Property type"><option value="">ALL PROPERTY TYPES</option></select></div>
+<div class="tabs" id="sourceTabs"><button id="importOpen">IMPORT DAILY TRANSACTIONS</button></div><h2 class="feed-heading" id="feedHeading">TRANSACTIONS THIS WEEK</h2><select id="archiveDay" aria-label="Deed recording date" hidden><option value="">THIS WEEK</option></select>
+<div class="filters" hidden><input id="query" placeholder="SEARCH ADDRESS / UNIT" aria-label="Search address or unit"><select id="area" aria-label="Neighborhood"><option value="">ALL NEIGHBORHOODS</option><option>FOREST HILLS</option><option>REGO PARK</option><option>KEW GARDENS</option></select><select id="type" aria-label="Property type"><option value="">ALL PROPERTY TYPES</option></select></div>
 <div class="status" id="status" role="status">LOADING IMPORTED TRANSACTIONS…</div>
 <section id="feedPanel" class="panel" aria-label="Recent transactions"><div id="feed"></div><button id="more" class="more" hidden>LOAD MORE</button></section>
 <section class="panel preview-panel" aria-label="Map preview"><div class="preview-wrap"><div id="previewMap" aria-hidden="true"></div><button id="openMap" aria-label="Open full-screen transaction map" aria-haspopup="dialog"><span>MAP</span><span>⤢</span></button></div><div class="map-note muted" id="previewNote">LOADING LOCATIONS…</div></section>
@@ -39,7 +39,7 @@ function applySource(){
   rows=archiveDay?localDeeds.filter(x=>x.recorded_date===archiveDay).sort((a,b)=>a.address.localeCompare(b.address)):AcrisImport.weekly(localDeeds,w);
   locations=Object.fromEntries(localDeeds.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)).map(x=>[x.id,{lat:x.lat,lon:x.lon,method:"PLUTO EXACT BBL"}]));
   locationError=false;
-  $("feedHeading").textContent=archiveDay?WeeklySales.formatDate(archiveDay)+" / RECORDED TRANSACTIONS":"THIS WEEK / NEW TRANSACTIONS";
+  $("feedHeading").textContent=archiveDay?WeeklySales.formatDate(archiveDay)+" / RECORDED TRANSACTIONS":"TRANSACTIONS THIS WEEK";
   const chosen=$("type").value;
   $("type").replaceChildren(new Option("ALL PROPERTY TYPES",""));
   for(const t of [...new Set(localDeeds.map(s=>s.property_type))].sort())$("type").append(new Option(t,t));

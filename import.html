@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Import ACRIS Deeds</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b130e;color:#a8edb5;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}main{max-width:600px;padding:20px;margin:auto}h1{font-size:20px}p{margin:10px 0}button,a{font:inherit;color:inherit}button{display:block;width:100%;padding:14px;border:1px solid #45694e;background:#101b13;min-height:48px;margin:12px 0}button:disabled{opacity:.45}li{padding:8px 0;border-bottom:1px solid #294333}ul{padding-left:20px}.muted{color:#90b59a;font-size:12px}#error{white-space:pre-wrap;overflow-wrap:anywhere}textarea{display:block;width:100%;min-height:90px;background:#101b13;color:inherit;border:1px solid #45694e;font:inherit;padding:10px}[hidden]{display:none!important}
-</style></head><body><main><h1>ACRIS / DIRECT IMPORT</h1><p id="status" role="status">VALIDATING PAGE…</p><ul id="preview"></ul><p class="muted">One results page per import. Document amounts are not verified sale prices. Unmatched lots may be outside the area or unresolved. Data stays in this browser; this page does not contact ACRIS.</p><button id="save" disabled>CONFIRM IMPORT &amp; OPEN TRACKER</button><p id="error" role="alert"></p><section id="recovery" hidden><button id="paste">IMPORT FROM CLIPBOARD</button><details id="manual"><summary>Paste manually</summary><textarea id="input" aria-label="ACRIS shortcut result or import link"></textarea><button id="validate">VALIDATE PASTED DATA</button></details></section><a id="cancel" href="index.html">CANCEL / OPEN TRACKER</a></main>
+</style></head><body><main><h1>ACRIS / DIRECT IMPORT</h1><p id="status" role="status">VALIDATING PAGE…</p><ul id="preview"></ul><p class="muted">One results page per import. Document amounts are not verified sale prices. Unmatched lots may be outside the area or unresolved. Data stays in this browser; this page does not contact ACRIS.</p><button id="save" disabled>CONFIRM IMPORT &amp; OPEN TRACKER</button><p id="error" role="alert"></p><section id="recovery" hidden><button id="paste">IMPORT FROM CLIPBOARD</button><details id="manual" open><summary>Paste shortcut data here</summary><textarea id="input" placeholder="Touch and hold here, then tap Paste" aria-label="ACRIS shortcut result or import link"></textarea><button id="validate">VALIDATE PASTED DATA</button></details></section><a id="cancel" href="index.html">CANCEL / OPEN TRACKER</a></main>
 <script src="weekly.js"></script><script src="acris-import.js"></script>
 <script>
 "use strict";
@@ -42,6 +42,7 @@ $("paste").onclick=async()=>{
  catch(e){$("manual").open=true;$("input").focus();$("error").textContent="Clipboard access unavailable. Paste the shortcut result below.";}
 };
 $("validate").onclick=()=>prepare($("input").value);
+$("input").addEventListener("paste",e=>{const value=e.clipboardData?.getData("text/plain");if(value){e.preventDefault();$("input").value=value;prepare(value);}});
 $("cancel").onclick=forget;
 $("save").onclick=()=>{
  if(!incoming)return;
@@ -53,9 +54,9 @@ $("save").onclick=()=>{
  }catch(e){$("error").textContent=String(e.message||e);$("save").disabled=false;}
 };
 function startImport(){
- const value=location.hash||pending();
+ const value=location.hash||(!new URLSearchParams(location.search).has("clipboard")?pending():"");
  if(value)prepare(value);
- else{$("status").textContent="IMPORT NOT READY";$("error").textContent="No deed data arrived in the link. Use the shortcut's copied result."; $("recovery").hidden=false;}
+ else{$("status").textContent="IMPORT NOT READY";$("error").textContent="Run ACRIS Daily in Safari, then paste its copied JSON below. No long import link needed."; $("recovery").hidden=false;}
 }
 window.addEventListener("hashchange",startImport);
 startImport();

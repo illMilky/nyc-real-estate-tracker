@@ -3,7 +3,7 @@ from annual import discover, parse
 
 HEADER=["BOROUGH","NEIGHBORHOOD","BUILDING CLASS CATEGORY","BLOCK","LOT","ADDRESS","APARTMENT NUMBER","SALE PRICE","SALE DATE"]
 def row(area,address="65-18 AUSTIN STREET, 2B",price=300000,unit="",category="09 COOPS - WALKUP APARTMENTS"):
-    return [4,area,category,3104,35,address,unit,price,"2003-08-12"]
+    return [4,area,category,{"FOREST HILLS":3104,"REGO PARK":3105,"KEW GARDENS":3106,"KEW GARDENS HILLS":3107}[area],35,address,unit,price,"2003-08-12"]
 
 class AnnualTests(unittest.TestCase):
     def test_links(self):

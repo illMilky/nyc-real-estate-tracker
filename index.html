@@ -79,6 +79,12 @@ $("importRun").onclick=async()=>{
   }catch(e){out.textContent="IMPORT FAILED / "+String(e.message||e);}
   finally{b.disabled=false;}
 };
+const importedDay=location.hash.match(/^#deeds=(\d{4}-\d{2}-\d{2})$/);
+if(importedDay){
+  sourceMode="deeds";
+  archiveDay=localDeeds.some(x=>x.recorded_date===importedDay[1])&&importedDay[1]<WeeklySales.week().start?importedDay[1]:"";
+  history.replaceState(null,"",location.pathname+location.search);
+}
 populateDays();
 function groupKey(s){const p=locations[s.id];return p?p.lat+","+p.lon:null;}
 const annualCache=new Map();

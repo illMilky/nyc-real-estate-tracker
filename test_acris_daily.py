@@ -1,6 +1,6 @@
 import unittest
 from datetime import date
-from acris_daily import parse_table,deduplicate,validate_range,search
+from acris_daily import parse_table,deduplicate,validate_range,search,match_documents
 from unittest.mock import patch
 
 DAY=date(2026,12,4)
@@ -31,3 +31,12 @@ class AcrisDailyTests(unittest.TestCase):
     def test_authorization_guard(self):
         with patch.dict("os.environ",{"ACRIS_AUTOMATION_AUTHORIZED":"no"}):
             with self.assertRaisesRegex(RuntimeError,"authorization not confirmed"):search(DAY)
+
+    def test_local_exact_match_preserves_document_total_lots(self):
+        docs=deduplicate(parse_table([HEADER,row(),row("1102")],DAY))
+        matched,unmatched=match_documents(docs,{"4004151006":{"neighborhood":"FOREST HILLS","address":"TEST"}})
+        self.assertEqual(len(matched),1)
+        self.assertEqual(matched[0]["total_document_lots"],2)
+        self.assertEqual(len(matched[0]["lots"]),1)
+        self.assertEqual(unmatched,1)
+        self.assertEqual(matched[0]["document_amount"],"735000")

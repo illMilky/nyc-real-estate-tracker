@@ -28,8 +28,53 @@ function node(tag,text,cls){const el=document.createElement(tag);if(text!==undef
 function address(s){return s.address+(s.unit&&!s.address.endsWith(", "+s.unit)?" · "+s.unit:"");}
 function date(s){return s.sale_date||"UNKNOWN";}
 function groupKey(s){const p=locations[s.id];return p?p.lat+","+p.lon:null;}
+const annualCache=new Map();
+async function annualFor(area){
+  if(!["FOREST HILLS","REGO PARK","KEW GARDENS"].includes(area))throw Error("Unsupported neighborhood");
+  if(!annualCache.has(area)){
+    const file="data/annual/"+area.toLowerCase().replaceAll(" ","-")+".json";
+    annualCache.set(area,fetch(file).then(r=>{if(!r.ok)throw Error("Historical archive not available");return r.json()}).catch(e=>{annualCache.delete(area);throw e;}));
+  }
+  return annualCache.get(area);
+}
+function historyPanel(s){
+  const wrap=node("div",undefined,"acris-results"),button=node("button","VIEW SALES HISTORY","acris-lookup"),output=node("div");
+  button.type="button";output.setAttribute("aria-live","polite");wrap.append(button,output);
+  if(!s.property_id){button.disabled=true;output.append(node("small","Exact property / unit history match unavailable.","muted"));return wrap;}
+  let loaded=false;
+  button.onclick=async()=>{
+    if(loaded){output.hidden=!output.hidden;button.textContent=output.hidden?"VIEW SALES HISTORY":"HIDE SALES HISTORY";return;}
+    button.disabled=true;output.textContent="LOADING SALES HISTORY…";
+    try{
+      const archive=await annualFor(s.neighborhood);
+      const annual=archive.properties?.[s.property_id]||[];
+      const rolling=(snapshot?.transactions||[]).filter(x=>x.property_id===s.property_id&&x.neighborhood===s.neighborhood);
+      const groups=new Map();
+      for(const [source,items] of [["ANNUAL",annual],["ROLLING",rolling]])for(const item of items){
+        const k=item.sale_date+"|"+item.sale_price;
+        if(!groups.has(k))groups.set(k,{...item,sources:new Set(),review:false});
+        const entry=groups.get(k);entry.sources.add(source);
+        entry.review ||= item.source_occurrences>1||item.sale_price<=1000||item.record_status==="ABSENT_REVIEW"||!!item.possible_correction_of||!!item.possible_replaced_by;
+      }
+      const list=[...groups.values()].sort((a,b)=>b.sale_date.localeCompare(a.sale_date)||b.sale_price-a.sale_price);
+      const dayCounts=new Map();for(const x of list)dayCounts.set(x.sale_date,(dayCounts.get(x.sale_date)||0)+1);
+      output.replaceChildren(node("small","DOF ANNUAL "+archive.first_year+"–"+archive.last_year+" + ROLLING · EXACT PROPERTY MATCH"));
+      output.append(node("p","Identical date and amount grouped; same-day differing amounts and nominal values require review. Market status is not verified.","muted"));
+      if(!annual.length)output.append(node("p","No exact historical match in the annual archive.","muted"));
+      for(const item of list){
+        const r=node("div",undefined,"acris-doc");
+        r.append(node("strong",money(item.sale_price)),node("p",item.sale_date+" · "+[...item.sources].join(" + ")));
+        if(item.review||dayCounts.get(item.sale_date)>1)r.append(node("small","REVIEW / AMBIGUOUS OR NOMINAL RECORD","muted"));
+        output.append(r);
+      }
+      loaded=true;button.textContent="HIDE SALES HISTORY";
+    }catch(e){output.textContent="HISTORICAL ARCHIVE UNAVAILABLE. TRY AGAIN LATER.";button.textContent="RETRY SALES HISTORY";}
+    finally{button.disabled=false;}
+  };
+  return wrap;
+}
 function acrisPanel(s){const wrap=node("div",undefined,"acris-results");const button=node("button","VIEW ACRIS RECORDS","acris-lookup");button.type="button";const output=node("div");output.setAttribute("aria-live","polite");wrap.append(button,output);let pending=false,loaded=false;button.onclick=async()=>{if(pending)return;if(loaded){output.hidden=!output.hidden;button.textContent=output.hidden?"VIEW ACRIS RECORDS":"HIDE ACRIS RECORDS";return;}pending=true;button.disabled=true;output.hidden=false;output.textContent="LOADING OFFICIAL ACRIS RECORDS…";const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),60000);try{if(!window.Acris)throw Error("ACRIS module unavailable");const result=await window.Acris.lookup(s,{signal:controller.signal});output.replaceChildren();output.append(node("small",result.scope+" · LATEST AVAILABLE RECORDS"));output.append(node("p","Related documents, not verified matches to this sale. Amounts are as recorded, not necessarily the purchase price or current loan balance.","muted"));if(result.truncated)output.append(node("p","Lookup limited to 1,000 document IDs; older or other records may be omitted.","muted"));if(result.partiesUnavailable)output.append(node("p","Party details unavailable or incomplete.","muted"));if(result.docs.length&&!result.recentCount)output.append(node("p","No returned deeds or mortgages were recorded in the last 12 months. Showing older available documents.","muted"));if(!result.docs.length)output.append(node("p","No matching deeds or mortgages returned within this lookup. This does not establish that no records exist.","muted"));else{output.append(node("p","SHOWING "+result.docs.length+" OF "+result.matchingCount+" MATCHING DOCUMENTS","muted"));for(const d of result.docs){const box=node("div",undefined,"acris-doc");box.append(node("strong",d.document_label),node("p","DOCUMENT DATE / "+(d.document_date||"").slice(0,10)),node("p","RECORDED / "+(d.recorded_datetime||"").slice(0,10)),node("p","DOCUMENT AMOUNT / "+(d.document_amt!=null&&d.document_amt!==""&&Number.isFinite(Number(d.document_amt))?money(d.document_amt):"NOT AVAILABLE")),node("small","DOC ID / "+d.document_id+(d.crfn?" · CRFN / "+d.crfn:"")));if(d.good_through_date)box.append(node("p","EXTRACT THROUGH / "+d.good_through_date.slice(0,10),"muted"));for(const p of d.parties)box.append(node("p","PARTY "+p.party_type+" / "+p.name));output.append(box);}}loaded=true;button.textContent="HIDE ACRIS RECORDS";}catch(e){output.textContent=controller.signal.aborted?"ACRIS REQUEST TIMED OUT. TRY AGAIN.":String(e.message||e);button.textContent="RETRY ACRIS LOOKUP";}finally{clearTimeout(timer);pending=false;button.disabled=false;const link=node("a","OPEN OFFICIAL ACRIS SEARCH ↗");link.href="https://www.nyc.gov/site/finance/property/acris.page";link.target="_blank";link.rel="noopener noreferrer";output.append(node("p"));output.append(link);}};return wrap;}
-function detail(items,focus){const s=items[0];$("detailTitle").textContent=s.address.split(",")[0];$("detailNote").textContent=s.neighborhood+" · "+items.length+" MATCHING TRANSACTION"+(items.length===1?"":"S");const body=$("detailBody");body.replaceChildren();for(const item of items.slice().sort((a,b)=>b.sale_date.localeCompare(a.sale_date))){const r=node("div",undefined,"detail-row");r.append(node("strong",address(item)),node("p",money(item.sale_price)+" · "+date(item)),node("small",item.property_type+(locations[item.id]?" · "+locations[item.id].method:" · LOCATION UNAVAILABLE")));if(item.price_flag==="NOMINAL / REVIEW")r.append(node("p","NOMINAL VALUE / REVIEW","muted"));r.append(acrisPanel(item));body.append(r)}if(!$("detail").open)$("detail").showModal();if(focus)$("close").focus();}
+function detail(items,focus){const s=items[0];$("detailTitle").textContent=s.address.split(",")[0];$("detailNote").textContent=s.neighborhood+" · "+items.length+" MATCHING TRANSACTION"+(items.length===1?"":"S");const body=$("detailBody");body.replaceChildren();for(const item of items.slice().sort((a,b)=>b.sale_date.localeCompare(a.sale_date))){const r=node("div",undefined,"detail-row");r.append(node("strong",address(item)),node("p",money(item.sale_price)+" · "+date(item)),node("small",item.property_type+(locations[item.id]?" · "+locations[item.id].method:" · LOCATION UNAVAILABLE")));if(item.price_flag==="NOMINAL / REVIEW")r.append(node("p","NOMINAL VALUE / REVIEW","muted"));r.append(historyPanel(item),acrisPanel(item));body.append(r)}if(!$("detail").open)$("detail").showModal();if(focus)$("close").focus();}
 function saleRow(s){const b=node("button",undefined,"sale");const a=node("span");a.append(node("strong",address(s)),node("small",s.neighborhood+" · "+s.property_type+" · "+date(s)));b.append(a,node("span",money(s.sale_price),"price"));b.addEventListener("click",()=>{const key=groupKey(s);if(key&&window.L){selected=key;openFullMap(s);detail(visible.filter(x=>groupKey(x)===key),true);}else detail([s],true);});return b;}
 function renderFeed(){const feed=$("feed");feed.replaceChildren(...visible.slice(0,limit).map(saleRow));if(!visible.length)feed.append(node("p","NO MATCHING TRANSACTIONS","muted"));$("more").hidden=visible.length<=limit;}
 function initMap(){if(map||!window.L)return;map=L.map("map",{zoomControl:true}).setView([40.7205,-73.844],13);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);layer=L.layerGroup().addTo(map);}

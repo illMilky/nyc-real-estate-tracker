@@ -27,11 +27,32 @@ test("single feed and property detail access",()=>{
  assert.match(html,/IMPORT DAILY TRANSACTIONS/);
  assert.match(html,/AcrisImport\.weekly\(localDeeds/);
  assert.match(html,/archive\.parcels\?\.\[s\.bbl\]/);
- assert.match(html,/r\.append\(historyPanel\(item\),acrisPanel\(item\)\)/);
+ assert.match(html,/r\.append\(historyPanel\(lot\),acrisPanel\(lot\)\)/);
+ assert.match(html,/visible=AcrisImport\.transactions\(/);
 });
 test("property filters use building class rather than document type",()=>{
  assert.equal(a.propertyType("A5"),"SINGLE FAMILY");
  assert.equal(a.propertyType("B2"),"TWO FAMILY");
  assert.equal(a.propertyType("R4"),"CONDO TAX LOT");
  assert.equal(a.propertyType(""),"OTHER / UNCLASSIFIED");
+});
+
+test("weekly display excludes nominal deeds and groups multiple lots without adding amounts",()=>{
+ const x=a.parse(input(r,{...r,block:"2"},{...r,crfn:"2026000000002",amount:"0"},{...r,crfn:"2026000000003",amount:"1,000"},{...r,crfn:"2026000000004",amount:"1,001"}),directory);
+ const archive=a.merge([],x).records;
+ const view=a.transactions(archive);
+ assert.equal(archive.length,5);
+ assert.equal(view.length,2);
+ assert.equal(view.find(x=>x.crfn===r.crfn).lots.length,2);
+ assert.equal(view.find(x=>x.crfn===r.crfn).document_amount,735000);
+ assert.equal(view.find(x=>x.crfn==="2026000000004").document_amount,1001);
+ assert.equal(a.merge(archive,x).added,0);
+});
+test("same address with different CRFNs remains separate; repeated lot collapses",()=>{
+ const x=a.parse(input(r,{...r,crfn:"2026000000002"}),directory);
+ assert.equal(a.transactions([...x.local,x.local[0]]).length,2);
+});
+test("inconsistent amount on different lots is not displayed as a confirmed amount",()=>{
+ const x=a.parse(input(r,{...r,block:"2"}),directory);
+ assert.equal(a.transactions([x.local[0],{...x.local[1],document_amount:1}]).length,0);
 });

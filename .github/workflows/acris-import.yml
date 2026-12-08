@@ -2,6 +2,8 @@ name: Validate Safari ACRIS import
 on:
   push:
     paths:
+      - weekly.js
+      - test_weekly.cjs
       - acris-import.js
       - test_acris_import.cjs
       - index.html

@@ -9,6 +9,7 @@ on:
       - index.html
       - import.html
       - nyc-map.js
+      - gps.js
       - data/nyc-map-atlas.json
       - test_nyc_map.cjs
       - .github/workflows/acris-import.yml
@@ -34,3 +35,4 @@ jobs:
           node --check /tmp/index-inline.js
           node --check /tmp/import-inline.js
           node --check nyc-map.js
+          node --check gps.js

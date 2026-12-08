@@ -16,7 +16,11 @@ function weeklyRows(transactions,now=new Date()){
   const w=week(now);
   return transactions.filter(s=>s.in_current_source===true&&s.baseline===false&&!s.possible_correction_of&&detected(s)>=w.start&&detected(s)<=w.today).sort((a,b)=>detected(b).localeCompare(detected(a))||b.sale_date.localeCompare(a.sale_date)||a.address.localeCompare(b.address));
 }
-function dayLabel(day){return new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long",month:"numeric",day:"numeric"}).format(new Date(day+"T00:00:00Z")).toUpperCase();}
-const api={nyDate,week,detected,weeklyRows,dayLabel};
+function formatDate(value){
+  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/);
+  return m?m[2]+"/"+m[3]+"/"+m[1]:"UNKNOWN";
+}
+function dayLabel(day){const date=formatDate(day);if(date==="UNKNOWN")return date;return new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long"}).format(new Date(day+"T00:00:00Z")).toUpperCase()+", "+date;}
+const api={nyDate,week,detected,weeklyRows,dayLabel,formatDate};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WeeklySales=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

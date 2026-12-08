@@ -141,7 +141,7 @@ function paint() {
   }
   ctx.restore();
   drawStreetLabels(visible);
-  if(interactive){const compass=container.querySelector?.("#recenterMap");if(compass)compass.style.transform="rotate("+bearing+"rad)";}
+  if(interactive){const compass=container.parentElement?.querySelector("#recenterMap");if(compass)compass.style.transform="rotate("+bearing+"rad)";}
   for (const p of points) {
     const [x,y]=screen(p.world);
     if(x<-20||y<-20||x>w+20||y>h+20)continue;

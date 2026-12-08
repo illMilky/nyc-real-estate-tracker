@@ -128,11 +128,22 @@ def reconcile(rows, old, today):
 
 def main():
     old = json.loads(OUT.read_text()) if OUT.exists() else {}
-    version, rows = collect()
     today = datetime.now(timezone.utc).date().isoformat()
-    if old.get("source_revision") == version and old.get("schema_version") == SCHEMA_VERSION:
+    # Migrate an existing valid snapshot without depending on the city's API.
+    # Its source timestamps and original first-detection dates stay unchanged.
+    if old.get("transactions") and old.get("schema_version") == 1:
+        sales = [dict(s) for s in old["transactions"]]
+        result = dict(old)
+        result.update(enrich(sales, old, today, old["source_revision"]))
+        result["transactions"] = sales
+        result["schema_migrated_at"] = datetime.now(timezone.utc).isoformat()
+        write_snapshot(result)
+        print(f"Migrated {len(sales)} saved transaction records to schema {SCHEMA_VERSION}")
+        return
+    if old.get("source_revision") == source_version() and old.get("schema_version") == SCHEMA_VERSION:
         print("Dataset unchanged")
         return
+    version, rows = collect()
     sales = reconcile(rows, old, today)
     active = [s for s in sales if s["in_current_source"]]
     result = {"schema_version": 1, "source": "NYC DOF Rolling Calendar Sales", "dataset_id": "usep-8jbt",
@@ -145,11 +156,14 @@ def main():
     result.update(enrich(sales, old, today, version))
     if old.get("source_revision") == version:
         result["new_since_previous_snapshot"] = old.get("new_since_previous_snapshot", 0)
+    write_snapshot(result)
+    print(f"Collected {len(rows)} rows; {len(active)} unique current records")
+
+def write_snapshot(result):
     OUT.parent.mkdir(exist_ok=True)
     temp = OUT.with_suffix(".tmp")
     temp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     temp.replace(OUT)
-    print(f"Collected {len(rows)} rows; {len(active)} unique current records")
 
 if __name__ == "__main__":
     main()

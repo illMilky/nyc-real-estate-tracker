@@ -11,6 +11,7 @@
 .day-heading{font-size:11px;font-weight:bold;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}.empty-week{padding:16px 12px}
 #importDialog textarea{width:100%;min-height:140px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--border);padding:10px}#importDialog button{margin-top:8px}#sourceTabs button{font-size:12px}#importStatus{white-space:pre-wrap;overflow-wrap:anywhere}#archiveDay{width:100%;margin-bottom:8px}
 #map,#previewMap{position:relative;overflow:hidden}.gps-ping{position:absolute;left:0;top:0;width:34px;height:34px;min-height:0;padding:0;border:0;display:grid;place-items:center;background:transparent;z-index:2;touch-action:manipulation}.gps-ping::before{content:"";width:12px;height:12px;border:2px solid white;border-radius:50%;background:#00ac51;animation:gps-blip 1.6s steps(1,end) infinite;box-sizing:content-box}@keyframes gps-blip{0%,100%{opacity:1}80%{opacity:0}}@media(prefers-reduced-motion:reduce){.gps-ping::before{animation:none}}#previewMap .gps-ping{pointer-events:none}.map-actions{display:flex;align-items:center;gap:6px}#mapDialog .full-map-stage{position:relative;flex:1 1 0;min-height:0;overflow:hidden}#mapDialog .full-map-stage #map{width:100%;height:100%}#recenterMap{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));right:12px;width:26px;height:32px;min-height:0;display:grid;justify-items:center;font:10px Helvetica,Arial,sans-serif;color:#52615a;pointer-events:auto;cursor:pointer;z-index:3;padding:0;border:0;background:transparent;touch-action:manipulation;-webkit-tap-highlight-color:transparent}#recenterMap::before{content:"";position:absolute;inset:-7px}#recenterMap span{font-size:21px;line-height:20px}#gpsNote{padding:0 9px 6px;font-size:11px;color:var(--muted)}
+#propertyTarget{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 100px);padding:8px 12px;border:1px solid #ced3c9;border-radius:20px;background:#fffffff0;color:#39473e;text-align:center;font:12px/1.4 Helvetica,Arial,sans-serif;z-index:3}#propertyTarget strong{display:block;overflow-wrap:anywhere}#propertyTarget button,#propertyTarget a{display:inline-block;font:inherit;color:#365c49;background:none;border:0;text-decoration:underline;padding:6px;min-height:30px}#targetDistance{display:block;margin:3px 0}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
 <div class="tabs" id="sourceTabs"><button id="importOpen">IMPORT DAILY TRANSACTIONS</button></div><h2 class="feed-heading" id="feedHeading">TRANSACTIONS THIS WEEK</h2><select id="archiveDay" aria-label="Deed recording date" hidden><option value="">THIS WEEK</option></select>
@@ -19,9 +20,9 @@
 <section id="feedPanel" class="panel" aria-label="Recent transactions"><div id="feed"></div><button id="more" class="more" hidden>LOAD MORE</button></section>
 <section class="panel preview-panel" aria-label="Map preview"><div class="preview-wrap"><div id="previewMap" aria-hidden="true"></div><button id="openMap" aria-label="Open full-screen transaction map" aria-haspopup="dialog"><span>MAP</span><span>⤢</span></button></div><div class="map-note muted" id="previewNote">LOADING LOCATIONS…</div></section>
 <p class="muted"><small>DEEDS / <a href="https://a836-acris.nyc.gov/CP/" style="color:inherit">ACRIS</a> · SALES HISTORY / <a href="https://data.cityofnewyork.us/d/usep-8jbt" style="color:inherit">NYC DOF</a> · LOCATIONS / <a href="https://data.cityofnewyork.us/d/64uk-42ks" style="color:inherit">NYC PLUTO</a> + <a href="https://data.cityofnewyork.us/d/uf93-f8nk" style="color:inherit">NYC ADDRESSPOINT</a></small></p>
-<dialog id="mapDialog" aria-labelledby="mapTitle"><header class="map-head"><strong id="mapTitle">TRANSACTION MAP</strong><div class="map-actions"><button id="closeMap" aria-label="Close map" autofocus>×</button></div></header><div class="full-map-stage"><div id="map"></div><button type="button" id="recenterMap" aria-label="Center map on your current location" title="Center on your location">N<span aria-hidden="true">▲</span></button></div><div id="gpsNote" role="status" hidden></div><div class="map-note muted" id="mapNote">LOADING LOCATIONS…</div></dialog>
+<dialog id="mapDialog" aria-labelledby="mapTitle"><header class="map-head"><strong id="mapTitle">TRANSACTION MAP</strong><div class="map-actions"><button id="closeMap" aria-label="Close map" autofocus>×</button></div></header><div class="full-map-stage"><div id="map"></div><button type="button" id="recenterMap" aria-label="Center map on your current location" title="Center on your location">N<span aria-hidden="true">▲</span></button><div id="propertyTarget" hidden><strong id="targetAddress"></strong><span id="targetDistance" role="status"></span><button type="button" id="targetDetails">Property details</button><a id="targetWalk" target="_blank" rel="noopener noreferrer">Walking directions ↗</a></div></div><div id="gpsNote" role="status" hidden></div><div class="map-note muted" id="mapNote">LOADING LOCATIONS…</div></dialog>
 <dialog id="detail"><div class="detail-head"><h2 id="detailTitle">PROPERTY</h2><button id="close" aria-label="Close property details">×</button></div><p class="muted" id="detailNote"></p><div id="detailBody"></div></dialog><dialog id="importDialog" aria-labelledby="importTitle"><div class="detail-head"><h2 id="importTitle">IMPORT ACRIS DEEDS</h2><button id="importClose" aria-label="Close import">×</button></div><p class="muted">Paste the JSON from your Safari shortcut. One recording date per import. Local browser storage only; no upload. Import every results page if the search exceeds 99 rows.</p><textarea id="importText" placeholder="Paste shortcut result here" aria-label="Shortcut JSON"></textarea><button id="importRun">VALIDATE &amp; IMPORT</button><p id="importStatus" role="status"></p></dialog></main>
-<script src="nyc-map.js?v=20261207-compass"></script>
+<script src="nyc-map.js?v=20261207-distance"></script>
 <script src="gps.js?v=20261207-gps"></script>
 <script src="acris.js"></script>
 <script src="weekly.js?v=20261207-mmddyyyy"></script>
@@ -38,7 +39,7 @@ function syncGPS(){
  const inMap=map?map.setLocation(p):false;
  const note=$("gpsNote");
  const message=gpsState.state==="ready"?(map&&!inMap?"YOUR LOCATION IS OUTSIDE THE NYC MAP":""):gpsState.state==="denied"?"LOCATION ACCESS DENIED · ENABLE IN BROWSER SETTINGS":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE · TAP COMPASS TO RETRY":"";
- note.textContent=message;note.hidden=!message;
+ note.textContent=message;note.hidden=!message;updateTarget();
 }
 
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
@@ -146,18 +147,33 @@ function mappedGroups(){
 }
 function mapPoints(groups){return [...groups].map(([key,items])=>{const lot=(items[0].lots||[items[0]]).find(x=>groupKey(x)===key);return {key,...locations[lot.id],count:items.length};});}
 function mappedCount(groups){return new Set([...groups.values()].flat().map(s=>s.crfn)).size;}
+function updateTarget(){
+ const panel=$("propertyTarget");
+ const items=selected?mappedGroups().get(selected):null;
+ const lot=items?.length?(items[0].lots||[items[0]]).find(x=>groupKey(x)===selected):null;
+ const point=lot&&locations[lot.id];
+ panel.hidden=!point||!$("mapDialog").open;
+ if(panel.hidden)return;
+ $("targetAddress").textContent=address(lot)+(items.length>1?" · "+items.length+" transactions":"");
+ const info=window.NYCMap.distanceInfo(gpsState.position,point);
+ $("targetDistance").textContent=info?info.text+(info.direction?" "+info.direction:"")+" · direct":"Waiting for GPS · distance unavailable";
+ $("targetWalk").href="https://maps.apple.com/?daddr="+point.lat+","+point.lon+"&dirflg=w";
+}
+$("targetDetails").onclick=()=>{const items=mappedGroups().get(selected);if(items?.length)detail(items,true);};
 function initMap(){
   if(map||!window.NYCMap)return;
-  map=NYCMap.create($("map"),{onSelect:key=>{const items=mappedGroups().get(key);if(items?.length){selected=key;detail(items,true);}},onError:()=>{$("mapNote").textContent="STREET ATLAS UNAVAILABLE · FEED STILL WORKS";}});
+  map=NYCMap.create($("map"),{onSelect:key=>{selected=key;updateTarget();},onError:()=>{$("mapNote").textContent="STREET ATLAS UNAVAILABLE · FEED STILL WORKS";}});
   syncGPS();
 }
 function renderMap(fit){
   if(!$("mapDialog").open)return;
   initMap();if(!map){$("mapNote").textContent="MAP UNAVAILABLE · FEED STILL WORKS";return;}
   const groups=mappedGroups(),points=mapPoints(groups);
+  if(selected&&!groups.has(selected))selected=null;
   map.resize();map.setPoints(points,{fitView:fit,selectedKey:selected});
   const mapped=mappedCount(groups);
   $("mapNote").textContent=locationError?"LOCATION DATA UNAVAILABLE. ALL RECORDS REMAIN IN FEED.":mapped+" MAPPED / "+(visible.length-mapped)+" UNMAPPED · "+groups.size+" LOCATIONS · CENSUS / NYC STREETS";
+  updateTarget();
 }
 function openFullMap(s){
   if(!$("mapDialog").open)$("mapDialog").showModal();
@@ -170,8 +186,8 @@ function renderPreview(){
   previewMap.resize();previewMap.setPoints(mapPoints(groups),{fitView:true});previewMap.setLocation(gpsState.position);
   $("previewNote").textContent=locationError?"LOCATION DATA UNAVAILABLE":mapped+" MAPPED / "+(visible.length-mapped)+" UNMAPPED · TAP MAP TO EXPAND";
 }
-function filter(){limit=50;selected=null;const q=$("query").value.toUpperCase().trim(),a=$("area").value,t=$("type").value;visible=AcrisImport.transactions(rows.filter(s=>(!a||s.neighborhood===a)&&(!t||s.property_type===t)&&(!q||[s.address,s.unit,s.bbl].join(" ").includes(q))));$("status").textContent=localError||visible.length+(visible.length===1?" TRANSACTION · ":" TRANSACTIONS · ")+(archiveDay?WeeklySales.formatDate(archiveDay):WeeklySales.formatDate(WeeklySales.week().start)+" – "+WeeklySales.formatDate(WeeklySales.week().end));renderFeed();renderPreview();renderMap(false);}
-$("openMap").onclick=()=>{selected=null;openFullMap()};$("closeMap").onclick=()=>$("mapDialog").close();$("mapDialog").addEventListener("close",()=>{selected=null;map?.cancelFollow();});$("recenterMap").onclick=()=>{if(!map)return;if(!map.recenter()&&gpsState.state!=="ready"&&gpsState.state!=="locating")gps.restart();syncGPS();};$("close").onclick=()=>$("detail").close();$("more").onclick=()=>{limit+=50;renderFeed()};for(const id of ["query","area","type"])$(id).addEventListener(id==="query"?"input":"change",filter);
+function filter(){limit=50;const q=$("query").value.toUpperCase().trim(),a=$("area").value,t=$("type").value;visible=AcrisImport.transactions(rows.filter(s=>(!a||s.neighborhood===a)&&(!t||s.property_type===t)&&(!q||[s.address,s.unit,s.bbl].join(" ").includes(q))));$("status").textContent=localError||visible.length+(visible.length===1?" TRANSACTION · ":" TRANSACTIONS · ")+(archiveDay?WeeklySales.formatDate(archiveDay):WeeklySales.formatDate(WeeklySales.week().start)+" – "+WeeklySales.formatDate(WeeklySales.week().end));renderFeed();renderPreview();renderMap(false);}
+$("openMap").onclick=()=>{selected=null;openFullMap()};$("closeMap").onclick=()=>$("mapDialog").close();$("mapDialog").addEventListener("close",()=>{selected=null;map?.cancelFollow();$("propertyTarget").hidden=true;});$("recenterMap").onclick=()=>{if(!map)return;if(!map.recenter()&&gpsState.state!=="ready"&&gpsState.state!=="locating")gps.restart();syncGPS();};$("close").onclick=()=>$("detail").close();$("more").onclick=()=>{limit+=50;renderFeed()};for(const id of ["query","area","type"])$(id).addEventListener(id==="query"?"input":"change",filter);
 async function rollingFor(){
   if(!snapshot){const r=await fetch("data/sales.json",{cache:"no-cache"});if(!r.ok)throw Error("Rolling sales unavailable");snapshot=await r.json();}
   return snapshot.transactions||[];

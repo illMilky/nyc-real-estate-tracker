@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "data" / "sales.json"
 API = "https://data.cityofnewyork.us/resource/usep-8jbt.json"
 META = "https://data.cityofnewyork.us/api/views/usep-8jbt.json"
-WHERE = "borough = '4' AND upper(neighborhood) in ('FOREST HILLS','REGO PARK')"
+NEIGHBORHOODS = ("FOREST HILLS", "REGO PARK", "KEW GARDENS")
+WHERE = "borough = '4' AND upper(neighborhood) in (" + ",".join(repr(n) for n in NEIGHBORHOODS) + ")"
 FIELDS = "borough,neighborhood,building_class_category,block,lot,address,apartment_number,zip_code,sale_price,sale_date,year_built,residential_units,commercial_units,gross_square_feet,land_square_feet,building_class_at_time_of"
 PAGE = 1000
 
@@ -50,6 +51,9 @@ def collect():
         rows.extend(page)
     if version != source_version():
         raise ValueError("Source changed during fetch; retry next run")
+    observed = {clean(row["neighborhood"]) for row in rows}
+    if observed != set(NEIGHBORHOODS):
+        raise ValueError(f"Incomplete neighborhood coverage: {observed}")
     return version, rows
 
 def clean(value):
@@ -79,7 +83,7 @@ def classify(category):
 
 def normalize(row):
     area = clean(row["neighborhood"])
-    if area not in ("FOREST HILLS", "REGO PARK") or str(row["borough"]) != "4":
+    if area not in NEIGHBORHOODS or str(row["borough"]) != "4":
         raise ValueError("Unexpected neighborhood or borough")
     address, unit = clean(row["address"]), clean(row.get("apartment_number"))
     if not address:
@@ -107,6 +111,9 @@ def normalize(row):
             "land_sqft": number(row.get("land_square_feet")),
             "price_flag": "NOMINAL / REVIEW" if price <= 1000 else "UNVERIFIED MARKET STATUS"}
 
+def prior_scope(old):
+    return set(old.get("neighborhood_scope", [])) or {s["neighborhood"] for s in old.get("transactions", [])}
+
 def reconcile(rows, old, today):
     previous = {r["id"]: r for r in old.get("transactions", [])}
     incoming = {}
@@ -118,7 +125,7 @@ def reconcile(rows, old, today):
             continue
         prev = previous.get(ident, {})
         sale.update(first_detected=prev.get("first_detected", today),
-                    baseline=prev.get("baseline", not bool(old.get("transactions"))),
+                    baseline=prev.get("baseline", sale["neighborhood"] not in prior_scope(old)),
                     in_current_source=True, source_occurrences=1)
         incoming[ident] = sale
     for ident, sale in previous.items():
@@ -140,17 +147,18 @@ def main():
         write_snapshot(result)
         print(f"Migrated {len(sales)} saved transaction records to schema {SCHEMA_VERSION}")
         return
-    if old.get("source_revision") == source_version() and old.get("schema_version") == SCHEMA_VERSION:
+    if (prior_scope(old) == set(NEIGHBORHOODS) and old.get("schema_version") == SCHEMA_VERSION
+            and old.get("source_revision") == source_version()):
         print("Dataset unchanged")
         return
     version, rows = collect()
     sales = reconcile(rows, old, today)
     active = [s for s in sales if s["in_current_source"]]
     result = {"schema_version": 1, "source": "NYC DOF Rolling Calendar Sales", "dataset_id": "usep-8jbt",
-              "source_revision": version, "updated_at": datetime.now(timezone.utc).isoformat(),
+              "neighborhood_scope": list(NEIGHBORHOODS), "source_revision": version, "updated_at": datetime.now(timezone.utc).isoformat(),
               "initial_import_date": old.get("initial_import_date", today), "source_row_count": len(rows),
               "current_unique_records": len(active), "archived_records": len(sales)-len(active),
-              "new_since_previous_snapshot": len({s["id"] for s in active} - {s["id"] for s in old.get("transactions", [])}) if old else 0,
+              "new_since_previous_snapshot": len({s["id"] for s in active if not s["baseline"]} - {s["id"] for s in old.get("transactions", [])}) if old else 0,
               "current_by_neighborhood": dict(Counter(s["neighborhood"] for s in active)),
               "transactions": sales}
     result.update(enrich(sales, old, today, version))

@@ -15,19 +15,19 @@
 .date-emphasis{color:#fff;font-weight:400}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
-<div class="tabs" id="sourceTabs"><button id="importOpen">IMPORT DAILY TRANSACTIONS</button></div><h2 class="feed-heading" id="feedHeading">TRANSACTIONS THIS WEEK:</h2><select id="archiveDay" aria-label="Deed recording date" hidden><option value="">THIS WEEK</option></select>
+<h2 class="feed-heading" id="feedHeading">TRANSACTIONS THIS WEEK:</h2><select id="archiveDay" aria-label="Deed recording date"><option value="">THIS WEEK</option><option value="30">LAST 30 DAYS</option></select>
 <div class="filters" hidden><input id="query" placeholder="SEARCH ADDRESS / UNIT" aria-label="Search address or unit"><select id="area" aria-label="Neighborhood"><option value="">ALL NEIGHBORHOODS</option><option>FOREST HILLS</option><option>REGO PARK</option><option>KEW GARDENS</option></select><select id="type" aria-label="Property type"><option value="">ALL PROPERTY TYPES</option></select></div>
 <div class="status" id="status" role="status">LOADING IMPORTED TRANSACTIONS…</div>
 <section id="feedPanel" class="panel" aria-label="Recent transactions"><div id="feed"></div><button id="more" class="more" hidden>LOAD MORE</button></section>
 <section class="panel preview-panel" aria-label="Map preview"><div class="preview-wrap"><div id="previewMap" aria-hidden="true"></div><button id="openMap" aria-label="Open full-screen transaction map" aria-haspopup="dialog"></button></div><div class="map-note muted" id="previewNote">LOADING LOCATIONS…</div></section>
 <p class="muted"><small>DEEDS / <a href="https://a836-acris.nyc.gov/CP/" style="color:inherit">ACRIS</a> · SALES HISTORY / <a href="https://data.cityofnewyork.us/d/usep-8jbt" style="color:inherit">NYC DOF</a> · LOCATIONS / <a href="https://data.cityofnewyork.us/d/64uk-42ks" style="color:inherit">NYC PLUTO</a> + <a href="https://data.cityofnewyork.us/d/uf93-f8nk" style="color:inherit">NYC ADDRESSPOINT</a></small></p>
 <dialog id="mapDialog" aria-labelledby="mapTitle"><header class="map-head"><strong id="mapTitle">TRANSACTION MAP</strong><div class="map-actions"><button id="closeMap" aria-label="Close map" autofocus>×</button></div></header><div class="full-map-stage"><div id="map"></div><button type="button" id="recenterMap" aria-label="Center map on your current location" title="Center on your location">N<span aria-hidden="true">▲</span></button><div id="propertyTarget" hidden><strong id="targetAddress"></strong><span id="targetDistance" role="status"></span><button type="button" id="targetDetails">Property details</button><a id="targetWalk" target="_blank" rel="noopener noreferrer">Directions</a></div></div><div id="gpsNote" role="status" hidden></div><div class="map-note muted" id="mapNote">LOADING LOCATIONS…</div></dialog>
-<dialog id="detail"><div class="detail-head"><h2 id="detailTitle">PROPERTY</h2><button id="close" aria-label="Close property details">×</button></div><p class="muted" id="detailNote"></p><div id="detailBody"></div></dialog><dialog id="importDialog" aria-labelledby="importTitle"><div class="detail-head"><h2 id="importTitle">IMPORT ACRIS DEEDS</h2><button id="importClose" aria-label="Close import">×</button></div><p class="muted">Paste the JSON from your Safari shortcut. One recording date per import. Local browser storage only; no upload. Import every results page if the search exceeds 99 rows.</p><textarea id="importText" placeholder="Paste shortcut result here" aria-label="Shortcut JSON"></textarea><button id="importRun">VALIDATE &amp; IMPORT</button><p id="importStatus" role="status"></p></dialog></main>
+<dialog id="detail"><div class="detail-head"><h2 id="detailTitle">PROPERTY</h2><button id="close" aria-label="Close property details">×</button></div><p class="muted" id="detailNote"></p><div id="detailBody"></div></dialog></main>
 <script src="nyc-map.js?v=20261207-distance"></script>
 <script src="gps.js?v=20261207-gps"></script>
 <script src="acris.js"></script>
 <script src="weekly.js?v=20261207-mmddyyyy"></script>
-<script src="acris-import.js?v=20261207-transactions"></script>
+<script src="acris-import.js?v=20261208-shared"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), money=n=>Number(n).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
@@ -54,12 +54,12 @@ function setDateText(el,text){
   }
 }
 function datedNode(tag,text,cls){const el=node(tag,undefined,cls);setDateText(el,text);return el;}
-let localDeeds=[],deedDirectory,archiveDay="";
-let localError="";
-try{localDeeds=AcrisImport.read(localStorage)}catch(e){localError="LOCAL DEED ARCHIVE UNAVAILABLE";}
+const PUBLIC_FEED="https://acris-public-feed.kavishb96.workers.dev/transactions.json";
+let localDeeds=[],archiveDay="",localError="LOADING PUBLISHED TRANSACTIONS…",publishedAt=null;
 function applySource(){
   const w=WeeklySales.week();
-  rows=archiveDay?localDeeds.filter(x=>x.recorded_date===archiveDay).sort((a,b)=>a.address.localeCompare(b.address)):AcrisImport.weekly(localDeeds,w);
+  localDeeds=AcrisImport.retain(localDeeds,w.today);
+  rows=archiveDay==="30"?localDeeds:archiveDay?localDeeds.filter(x=>x.recorded_date===archiveDay).sort((a,b)=>a.address.localeCompare(b.address)):AcrisImport.weekly(localDeeds,w);
   locations=Object.fromEntries(localDeeds.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)).map(x=>[x.id,{lat:x.lat,lon:x.lon,method:"PLUTO EXACT BBL"}]));
   locationError=false;
   const chosen=$("type").value;
@@ -69,33 +69,12 @@ function applySource(){
   filter();
 }
 function populateDays(){
-  $("archiveDay").replaceChildren(new Option("THIS WEEK",""));
+  $("archiveDay").replaceChildren(new Option("THIS WEEK",""),new Option("LAST 30 DAYS","30"));
   for(const day of [...new Set(localDeeds.map(x=>x.recorded_date))].sort().reverse())$("archiveDay").append(new Option(WeeklySales.formatDate(day),day));
+  if(![...$("archiveDay").options].some(x=>x.value===archiveDay))archiveDay="";
   $("archiveDay").value=archiveDay;
 }
 $("archiveDay").onchange=()=>{archiveDay=$("archiveDay").value;applySource()};
-$("importOpen").onclick=()=>{$("importStatus").textContent="";$("importDialog").showModal()};
-$("importClose").onclick=()=>$("importDialog").close();
-$("importRun").onclick=async()=>{
-  const b=$("importRun"),out=$("importStatus");b.disabled=true;out.textContent="VALIDATING…";
-  try{
-    if(localError)throw Error(localError);
-    if(!deedDirectory){const r=await fetch("data/parcels.json",{cache:"no-cache"});if(!r.ok)throw Error("Parcel directory unavailable");deedDirectory=await r.json();}
-    const incoming=AcrisImport.parse(AcrisImport.decodeHandoff($("importText").value),deedDirectory);
-    if(incoming.day>WeeklySales.nyDate())throw Error("Recording date is in the future");
-    const merged=AcrisImport.merge(AcrisImport.read(localStorage),incoming);
-    AcrisImport.save(localStorage,merged.records);localDeeds=merged.records;
-    const w=WeeklySales.week();archiveDay=incoming.day<w.start?incoming.day:"";
-    populateDays();applySource();$("importText").value="";
-    setDateText(out,"IMPORTED / "+WeeklySales.formatDate(incoming.day)+"\n"+incoming.row_count+" QUEENS ROWS · "+incoming.local_documents+" MATCHED LOCAL DEEDS · "+merged.added+" NEW LOCAL LOT RECORDS\n"+incoming.unmatched_lots+" LOTS NOT IN DIRECTORY (MAY BE OUTSIDE AREA OR UNRESOLVED).\n"+(archiveDay?"SHOWING IMPORTED HISTORICAL DAY. ":"")+"SAVED ON THIS BROWSER ONLY. Close to view feed and map.");
-  }catch(e){out.textContent="IMPORT FAILED / "+String(e.message||e);}
-  finally{b.disabled=false;}
-};
-const importedDay=location.hash.match(/^#deeds=(\d{4}-\d{2}-\d{2})$/);
-if(importedDay){
-  archiveDay=localDeeds.some(x=>x.recorded_date===importedDay[1])&&importedDay[1]<WeeklySales.week().start?importedDay[1]:"";
-  history.replaceState(null,"",location.pathname+location.search);
-}
 populateDays();
 function groupKey(s){const p=locations[s.id];return p?p.lat+","+p.lon:null;}
 function mappedLot(s){return (s.lots||[s]).find(x=>groupKey(x));}
@@ -147,7 +126,7 @@ function historyPanel(s){
 function acrisPanel(s){const wrap=node("div",undefined,"acris-results");const button=node("button","VIEW ACRIS RECORDS","acris-lookup");button.type="button";const output=node("div");output.setAttribute("aria-live","polite");wrap.append(button,output);let pending=false,loaded=false;button.onclick=async()=>{if(pending)return;if(loaded){output.hidden=!output.hidden;button.textContent=output.hidden?"VIEW ACRIS RECORDS":"HIDE ACRIS RECORDS";return;}pending=true;button.disabled=true;output.hidden=false;output.textContent="LOADING OFFICIAL ACRIS RECORDS…";const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),60000);try{if(!window.Acris)throw Error("ACRIS module unavailable");const result=await window.Acris.lookup(s,{signal:controller.signal});output.replaceChildren();output.append(node("small",result.scope+" · LATEST AVAILABLE RECORDS"));output.append(node("p","Related documents, not verified matches to this sale. Amounts are as recorded, not necessarily the purchase price or current loan balance.","muted"));if(result.truncated)output.append(node("p","Lookup limited to 1,000 document IDs; older or other records may be omitted.","muted"));if(result.partiesUnavailable)output.append(node("p","Party details unavailable or incomplete.","muted"));if(result.docs.length&&!result.recentCount)output.append(node("p","No returned deeds or mortgages were recorded in the last 12 months. Showing older available documents.","muted"));if(!result.docs.length)output.append(node("p","No matching deeds or mortgages returned within this lookup. This does not establish that no records exist.","muted"));else{output.append(node("p","SHOWING "+result.docs.length+" OF "+result.matchingCount+" MATCHING DOCUMENTS","muted"));for(const d of result.docs){const box=node("div",undefined,"acris-doc");box.append(node("strong",d.document_label),datedNode("p","DOCUMENT DATE / "+WeeklySales.formatDate(d.document_date)),datedNode("p","RECORDED / "+WeeklySales.formatDate(d.recorded_datetime)),node("p","DOCUMENT AMOUNT / "+(d.document_amt!=null&&d.document_amt!==""&&Number.isFinite(Number(d.document_amt))?money(d.document_amt):"NOT AVAILABLE")),node("small","DOC ID / "+d.document_id+(d.crfn?" · CRFN / "+d.crfn:"")));if(d.good_through_date)box.append(datedNode("p","EXTRACT THROUGH / "+WeeklySales.formatDate(d.good_through_date),"muted"));for(const p of d.parties)box.append(node("p","PARTY "+p.party_type+" / "+p.name));output.append(box);}}loaded=true;button.textContent="HIDE ACRIS RECORDS";}catch(e){output.textContent=controller.signal.aborted?"ACRIS REQUEST TIMED OUT. TRY AGAIN.":String(e.message||e);button.textContent="RETRY ACRIS LOOKUP";}finally{clearTimeout(timer);pending=false;button.disabled=false;const link=node("a","OPEN OFFICIAL ACRIS SEARCH ↗");link.href="https://www.nyc.gov/site/finance/property/acris.page";link.target="_blank";link.rel="noopener noreferrer";output.append(node("p"));output.append(link);}};return wrap;}
 function detail(items,focus){const s=items[0];$("detailTitle").textContent=s.address.split(",")[0];$("detailNote").textContent=s.neighborhood+" · "+items.length+" MATCHING TRANSACTION"+(items.length===1?"":"S");const body=$("detailBody");body.replaceChildren();for(const item of items.slice().sort((a,b)=>b.sale_date.localeCompare(a.sale_date))){const r=node("div",undefined,"detail-row");r.append(node("strong",address(item)),node("p",item.source==="ACRIS DEED"?"DOCUMENT AMOUNT / "+money(item.document_amount):money(item.sale_price)+" · "+date(item)),node("small",item.property_type+(locations[item.id]?" · "+locations[item.id].method:" · LOCATION UNAVAILABLE")));if(item.source==="ACRIS DEED"){r.append(datedNode("p","RECORDED / "+WeeklySales.formatDate(item.recorded_date)+" · DOCUMENT / "+WeeklySales.formatDate(item.sale_date)),node("small","CRFN / "+item.crfn+" · BBL / "+item.bbl),node("p","Document amount may cover multiple lots; not a verified sale price.","muted"));}if(item.price_flag==="NOMINAL / REVIEW")r.append(node("p","NOMINAL VALUE / REVIEW","muted"));const lots=item.lots||[item];if(lots.length>1)r.append(node("p",lots.length+" LOCAL LOTS / ONE RECORDED DEED","muted"));for(const lot of lots){if(lots.length>1)r.append(node("p",address(lot)+" · BBL / "+lot.bbl));r.append(historyPanel(lot),acrisPanel(lot));}body.append(r)}if(!$("detail").open)$("detail").showModal();if(focus)$("close").focus();}
 function saleRow(s){const b=node("button",undefined,"sale");const a=node("span");a.append(node("strong",address(s)),datedNode("small",s.neighborhood+" · "+s.property_type+((s.lots?.length||0)>1?" · "+s.lots.length+" LOTS":"")+(s.source==="ACRIS DEED"?"":" · SOLD "+date(s))));if(s.source==="ACRIS DEED")a.append(datedNode("small",WeeklySales.formatDate(s.recorded_date)));b.append(a,node("span",money(s.source==="ACRIS DEED"?s.document_amount:s.sale_price),"price"));b.addEventListener("click",()=>{const lot=mappedLot(s),key=lot&&groupKey(lot);if(key&&window.NYCMap){selected=key;openFullMap(lot);}detail([s],true);});return b;}
-function renderFeed(){const feed=$("feed");feed.replaceChildren();let previous="";for(const s of visible.slice(0,limit)){const day=WeeklySales.detected(s);if(day!==previous){feed.append(node("div",WeeklySales.dayLabel(day),"day-heading"));previous=day;}feed.append(saleRow(s));}if(!visible.length)feed.append(node("p",rows.length?"NO QUALIFYING TRANSACTIONS":"NO IMPORTED LOCAL DEEDS IN THIS VIEW","empty-week muted"));$("more").hidden=visible.length<=limit;}
+function renderFeed(){const feed=$("feed");feed.replaceChildren();let previous="";for(const s of visible.slice(0,limit)){const day=WeeklySales.detected(s);if(day!==previous){feed.append(node("div",WeeklySales.dayLabel(day),"day-heading"));previous=day;}feed.append(saleRow(s));}if(!visible.length)feed.append(node("p",rows.length?"NO QUALIFYING TRANSACTIONS":"NO PUBLISHED DEEDS IN THIS VIEW","empty-week muted"));$("more").hidden=visible.length<=limit;}
 function mappedGroups(){
   const groups=new Map();
   for(const s of visible)for(const lot of s.lots||[s]){const key=groupKey(lot);if(!key)continue;if(!groups.has(key))groups.set(key,[]);const items=groups.get(key);if(!items.some(x=>x.crfn===s.crfn))items.push(s);}
@@ -194,14 +173,20 @@ function renderPreview(){
   previewMap.resize();previewMap.setPoints(mapPoints(groups),{fitView:true});previewMap.setLocation(gpsState.position);
   $("previewNote").textContent=locationError?"LOCATION DATA UNAVAILABLE":"TAP MAP TO EXPAND";
 }
-function filter(){limit=50;const q=$("query").value.toUpperCase().trim(),a=$("area").value,t=$("type").value;visible=AcrisImport.transactions(rows.filter(s=>(!a||s.neighborhood===a)&&(!t||s.property_type===t)&&(!q||[s.address,s.unit,s.bbl].join(" ").includes(q))));setDateText($("feedHeading"),(archiveDay?WeeklySales.formatDate(archiveDay)+" / RECORDED TRANSACTIONS: ":"TRANSACTIONS THIS WEEK: ")+(localError?"—":visible.length));$("status").textContent=localError||(archiveDay?WeeklySales.formatDate(archiveDay):WeeklySales.formatDate(WeeklySales.week().start)+" – "+WeeklySales.formatDate(WeeklySales.week().end));renderFeed();renderPreview();renderMap(false);}
+function filter(){limit=50;const q=$("query").value.toUpperCase().trim(),a=$("area").value,t=$("type").value;visible=AcrisImport.transactions(rows.filter(s=>(!a||s.neighborhood===a)&&(!t||s.property_type===t)&&(!q||[s.address,s.unit,s.bbl].join(" ").includes(q))));setDateText($("feedHeading"),(archiveDay==="30"?"TRANSACTIONS LAST 30 DAYS: ":archiveDay?WeeklySales.formatDate(archiveDay)+" / RECORDED TRANSACTIONS: ":"TRANSACTIONS THIS WEEK: ")+(localError?"—":visible.length));$("status").textContent=localError||(archiveDay==="30"?"LAST 30 DAYS":archiveDay?WeeklySales.formatDate(archiveDay):WeeklySales.formatDate(WeeklySales.week().start)+" – "+WeeklySales.formatDate(WeeklySales.week().end))+(publishedAt?" · UPDATED "+new Date(publishedAt).toLocaleString("en-US",{timeZone:"America/New_York",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):" · NO IMPORTS YET");renderFeed();renderPreview();renderMap(false);}
 $("openMap").onclick=()=>{selected=null;openFullMap()};$("closeMap").onclick=()=>$("mapDialog").close();$("mapDialog").addEventListener("close",()=>{selected=null;map?.cancelFollow();$("propertyTarget").hidden=true;});$("recenterMap").onclick=()=>{if(!map)return;if(!map.recenter()&&gpsState.state!=="ready"&&gpsState.state!=="locating")gps.restart();syncGPS();};$("close").onclick=()=>$("detail").close();$("more").onclick=()=>{limit+=50;renderFeed()};for(const id of ["query","area","type"])$(id).addEventListener(id==="query"?"input":"change",filter);
 async function rollingFor(){
   if(!snapshot){const r=await fetch("data/sales.json",{cache:"no-cache"});if(!r.ok)throw Error("Rolling sales unavailable");snapshot=await r.json();}
   return snapshot.transactions||[];
 }
 async function load(){
-  try{localDeeds=AcrisImport.read(localStorage);localError="";}catch(e){localError="LOCAL DEED ARCHIVE UNAVAILABLE";}
+  try{
+    const response=await fetch(PUBLIC_FEED,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(20000)});
+    if(!response.ok)throw Error("Feed unavailable");
+    const data=await response.json();
+    if(data.version!==1||!Array.isArray(data.records)||data.records.some(x=>!x||typeof x.id!=="string"||typeof x.address!=="string"||typeof x.recorded_date!=="string"))throw Error("Invalid feed");
+    localDeeds=AcrisImport.retain(data.records,WeeklySales.nyDate());publishedAt=data.updated_at;localError="";
+  }catch(e){localError="PUBLISHED FEED UNAVAILABLE · RETRYING";}
   populateDays();applySource();
 }
 let lastDay=WeeklySales.nyDate();
@@ -209,5 +194,5 @@ let loading=false;async function refreshPublished(){if(loading)return;loading=tr
 refreshPublished();
 document.addEventListener("visibilitychange",()=>{if(document.hidden)gps.stop();else{gps.start();refreshPublished();}});
 window.addEventListener("pagehide",()=>gps.stop());window.addEventListener("pageshow",()=>{if(!document.hidden)gps.start();});if(!document.hidden)gps.start();
-setInterval(()=>{if(!document.hidden){const now=WeeklySales.nyDate();if(now!==lastDay){lastDay=now;applySource();}refreshPublished();}},900000);
+setInterval(()=>{if(!document.hidden){const now=WeeklySales.nyDate();if(now!==lastDay){lastDay=now;applySource();}refreshPublished();}},60000);
 </script></body></html>

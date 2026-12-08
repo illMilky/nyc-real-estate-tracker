@@ -7,6 +7,8 @@ on:
     paths:
       - tracker.py
       - test_tracker.py
+      - history.py
+      - test_history.py
       - .github/workflows/refresh.yml
 permissions:
   contents: write

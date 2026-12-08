@@ -20,3 +20,18 @@ test("clipboard recovery accepts original JSON or full direct URL",()=>{
  assert.throws(()=>a.decodeHandoff("https://example.com/import.html"+hash));
  assert.throws(()=>a.decodeHandoff("https://illmilky.github.io/nyc-real-estate-tracker/import.html"));
 });
+
+test("single feed and property detail access",()=>{
+ const fs=require("node:fs"),html=fs.readFileSync("index.html","utf8");
+ assert.doesNotMatch(html,/id="salesMode"|id="deedsMode"|sourceMode/);
+ assert.match(html,/IMPORT DAILY TRANSACTIONS/);
+ assert.match(html,/AcrisImport\.weekly\(localDeeds/);
+ assert.match(html,/archive\.parcels\?\.\[s\.bbl\]/);
+ assert.match(html,/r\.append\(historyPanel\(item\),acrisPanel\(item\)\)/);
+});
+test("property filters use building class rather than document type",()=>{
+ assert.equal(a.propertyType("A5"),"SINGLE FAMILY");
+ assert.equal(a.propertyType("B2"),"TWO FAMILY");
+ assert.equal(a.propertyType("R4"),"CONDO TAX LOT");
+ assert.equal(a.propertyType(""),"OTHER / UNCLASSIFIED");
+});

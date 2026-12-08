@@ -141,6 +141,7 @@ function paint() {
   }
   ctx.restore();
   drawStreetLabels(visible);
+  if(interactive){const compass=container.querySelector?.("#recenterMap");if(compass)compass.style.transform="rotate("+bearing+"rad)";}
   for (const p of points) {
     const [x,y]=screen(p.world);
     if(x<-20||y<-20||x>w+20||y>h+20)continue;
@@ -237,14 +238,14 @@ function setLocation(position){
  const valid=!!p&&p[0]>=west&&p[0]<=east&&p[1]>=north&&p[1]<=south;
  const firstFix=!current;
  current=valid?p:null;
- if(current&&follow){if(firstFix){bearing=0;scale=Math.max(minScale,.42);}center=[...current];constrain();}
+ if(current&&follow){if(firstFix){scale=Math.max(scale,minScale,.42);}center=[...current];constrain();}
  refresh();return valid;
 }
 function recenter(){
  if(!interactive)return false;
  follow=true;
  if(!current)return false;
- bearing=0;center=[...current];scale=Math.max(minScale,.42);constrain();refresh();return true;
+ center=[...current];constrain();refresh();return true;
 }
 function cancelFollow(){follow=false;}
 

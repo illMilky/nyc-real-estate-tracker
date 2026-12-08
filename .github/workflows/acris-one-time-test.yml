@@ -1,0 +1,49 @@
+name: ACRIS one-time live validation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/acris-one-time-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: acris-direct-test
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Run one authorized ACRIS test for 2026-12-04'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline validation
+        run: python3 -m unittest -v test_acris_daily
+      - name: Install Chromium
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: One live search authorized by user
+        env:
+          ACRIS_AUTOMATION_AUTHORIZED: 'yes'
+        run: python3 acris_daily.py --date 2026-12-04 --output "$RUNNER_TEMP/acris-test.json"
+      - name: Compare against manual PDF baseline
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          j=json.loads((Path(os.environ["RUNNER_TEMP"])/"acris-test.json").read_text())
+          expected={"4021200007":"735000","4030770035":"785000","4032450052":"0"}
+          from decimal import Decimal
+          actual={lot["bbl"]:Decimal(d["document_amount"]) if d["document_amount"] is not None else None for d in j["documents"] for lot in d["lots"]}
+          print("Rows:",j["row_count"],"Local documents:",j["local_documents"])
+          print("Expected local parcels matched:",sum(actual.get(k)==Decimal(v) for k,v in expected.items()),"/",len(expected))
+          if j["row_count"]!=89 or actual!={k:Decimal(v) for k,v in expected.items()}:
+              raise SystemExit("Live results differ from manual baseline; review required.")
+          print("Live results match PDF baseline.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: acris-live-validation
+          path: ${{ runner.temp }}/acris-test.json
+          retention-days: 3

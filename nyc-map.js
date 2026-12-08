@@ -1,6 +1,15 @@
 /* Sitfish canvas basemap adapted for property markers. No bench locations or persistent GPS data. */
 (function(root){"use strict";
 let atlasPromise;
+// Sitfish's local projected distance, with a north-relative cardinal direction.
+function distanceInfo(from,to){
+ if(!from||!to||![from.lat,from.lon,to.lat,to.lon].every(Number.isFinite))return null;
+ const dx=(to.lon-from.lon)*100000*Math.cos(40.72*Math.PI/180),dy=(to.lat-from.lat)*100000;
+ const meters=1.112*Math.hypot(dx,dy);
+ const degrees=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+ const direction=meters<1?"": ["N","NE","E","SE","S","SW","W","NW"][Math.round(degrees/45)%8];
+ return {meters,direction,text:meters<304.8?Math.round(meters*3.28084)+" ft":(meters/1609.344).toFixed(1)+" mi"};
+}
 async function unpack(data){const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();}
 function loadShared(){
   if(!atlasPromise)atlasPromise=fetch("data/nyc-map-atlas.json").then(r=>{if(!r.ok)throw Error("Map atlas unavailable");return r.json()}).then(async a=>{const [[rings,lines],names]=await Promise.all([unpack(a.atlas),unpack(a.streetNamesPacked)]);return {rings,lines,names};}).catch(e=>{atlasPromise=null;throw e});
@@ -142,6 +151,12 @@ function paint() {
   ctx.restore();
   drawStreetLabels(visible);
   if(interactive){const compass=container.parentElement?.querySelector("#recenterMap");if(compass)compass.style.transform="rotate("+bearing+"rad)";}
+  const target=interactive&&current&&points.find(p=>p.key===selected);
+  if(target){
+    const [x,y]=screen(current),[tx,ty]=screen(target.world);
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);ctx.setLineDash([2,6]);
+    ctx.strokeStyle="#4a7198";ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);
+  }
   for (const p of points) {
     const [x,y]=screen(p.world);
     if(x<-20||y<-20||x>w+20||y>h+20)continue;
@@ -200,7 +215,7 @@ map.onpointerup=e=>{
   if(!moved && !fingers.size){
     let best=null,radius=19;const q=point(e);
     points.forEach(p=>{const [x,y]=screen(p.world),d=Math.hypot(x-q[0],y-q[1]);if(d<radius){radius=d;best=p}});
-    if(best){selected=best.key;refresh();onSelect(best.key);}
+    selected=best&&best.key!==selected?best.key:null;refresh();onSelect(selected);
   }
 };
 map.onpointercancel=e=>{moved=true;fingers.delete(e.pointerId)};
@@ -208,7 +223,7 @@ map.onlostpointercapture=e=>{if(fingers.delete(e.pointerId))moved=true;};
 map.onwheel=e=>{e.preventDefault();follow=false;zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
 map.onkeydown=e=>{
   const k=e.key;
-  if(k==='Escape'){selected=null;refresh();return}
+  if(k==='Escape'){selected=null;refresh();onSelect(null);return}
   if(k==='+'||k==='='||k==='-'){zoom(k==='-'?.7:1.4,[w/2,h/2]);}
   else if(k.startsWith('Arrow')){
     const d=rotate([k==='ArrowLeft'?-w/4:k==='ArrowRight'?w/4:0,k==='ArrowUp'?-h/4:k==='ArrowDown'?h/4:0],-bearing);
@@ -252,5 +267,5 @@ function cancelFollow(){follow=false;}
 const observer=new ResizeObserver(resize);observer.observe(container);resize();loadAtlas().catch(onError);
 return {setPoints,fit,resize,focus,setLocation,recenter,cancelFollow};
 }
-root.NYCMap={create};
+root.NYCMap={create,distanceInfo};
 })(globalThis);

@@ -6,6 +6,9 @@ on:
       - test_acris_import.cjs
       - index.html
       - import.html
+      - nyc-map.js
+      - data/nyc-map-atlas.json
+      - test_nyc_map.cjs
       - .github/workflows/acris-import.yml
   workflow_dispatch:
 permissions:
@@ -16,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run importer and existing JS tests
-        run: node --test test_acris_import.cjs test_acris.cjs test_weekly.cjs
+        run: node --test test_acris_import.cjs test_acris.cjs test_weekly.cjs test_nyc_map.cjs
       - name: Validate inline page JavaScript
         run: |
           python3 - <<'PY'
@@ -28,3 +31,4 @@ jobs:
           PY
           node --check /tmp/index-inline.js
           node --check /tmp/import-inline.js
+          node --check nyc-map.js

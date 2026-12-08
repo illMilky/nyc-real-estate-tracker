@@ -1,0 +1,28 @@
+name: ACRIS shared feed tests
+on:
+  push:
+    paths:
+      - acris-import.js
+      - index.html
+      - public-feed-worker.mjs
+      - test_acris_import.cjs
+      - test-public-feed.mjs
+      - .github/workflows/acris-shared-tests.yml
+  pull_request:
+    paths:
+      - acris-import.js
+      - index.html
+      - public-feed-worker.mjs
+      - test_acris_import.cjs
+      - test-public-feed.mjs
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test_acris_import.cjs test-public-feed.mjs

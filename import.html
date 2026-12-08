@@ -24,7 +24,7 @@ async function prepare(value){
    if(candidate.day>WeeklySales.nyDate())throw Error("Future recording date");
    if(run!==version)return;
    incoming=candidate;
-   $("status").textContent=incoming.day+" / "+incoming.row_count+" QUEENS ROWS / "+incoming.local_documents+" LOCAL DEEDS / "+incoming.matched_lots+" LOCAL LOTS";
+   $("status").textContent=WeeklySales.formatDate(incoming.day)+" / "+incoming.row_count+" QUEENS ROWS / "+incoming.local_documents+" LOCAL DEEDS / "+incoming.matched_lots+" LOCAL LOTS";
    for(const item of incoming.local){
      const li=document.createElement("li");
      li.textContent=item.address+" · "+item.neighborhood+" · "+item.document_amount.toLocaleString("en-US",{style:"currency",currency:"USD"});

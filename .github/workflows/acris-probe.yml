@@ -1,0 +1,16 @@
+name: Inspect public ACRIS search
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/acris-probe.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect public form and access policy once
+        run: python3 acris_probe.py

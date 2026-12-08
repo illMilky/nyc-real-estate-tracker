@@ -65,6 +65,15 @@ function decodeLink(hash){
     return {borough:"QUEENS",block,lot,crfn,documentDate,recordedDate,amount};
   })};
 }
-const api={parse,merge,read,save,weekly,decodeLink};
+function decodeHandoff(text){
+  const value=String(text||"").trim();
+  if(value.startsWith("{"))return JSON.parse(value);
+  if(value.startsWith("#"))return decodeLink(value);
+  let url;
+  try{url=new URL(value)}catch(e){throw Error("Paste the ACRIS shortcut result or complete import link");}
+  if(url.protocol!=="https:"||url.hostname!=="illmilky.github.io"||url.pathname!=="/nyc-real-estate-tracker/import.html")throw Error("Unexpected import link");
+  return decodeLink(url.hash);
+}
+const api={parse,merge,read,save,weekly,decodeLink,decodeHandoff};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AcrisImport=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

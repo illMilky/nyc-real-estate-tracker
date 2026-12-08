@@ -1,32 +1,47 @@
 const A=require("./acris.js");
 const sales=require("./data/sales.json");
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
 async function main(){
   const origin="https://illmilky.github.io";
+  const deadline=AbortSignal.timeout(210000);
   const fetcher=async (url,options={})=>{
-    const response=await fetch(url,{...options,headers:{...options.headers,Origin:origin}});
-    if(response.ok){
-      const cors=response.headers.get("access-control-allow-origin");
-      if(cors!=="*"&&cors!==origin)throw Error("Browser CORS not confirmed for "+new URL(url).pathname);
+    const dataset=new URL(url).pathname.split("/").pop();
+    const parent=options.signal?AbortSignal.any([deadline,options.signal]):deadline;
+    for(let attempt=1;attempt<=3;attempt++){
+      try{
+        const response=await fetch(url,{...options,signal:AbortSignal.any([parent,AbortSignal.timeout(35000)]),headers:{...options.headers,Origin:origin}});
+        if(response.status===429||response.status>=500){
+          await response.body?.cancel();
+          throw Error("HTTP "+response.status);
+        }
+        if(!response.ok)throw Object.assign(Error(dataset+" HTTP "+response.status),{permanent:true});
+        const cors=response.headers.get("access-control-allow-origin");
+        if(cors!=="*"&&cors!==origin)throw Object.assign(Error("Browser CORS not confirmed for "+dataset),{permanent:true});
+        const rows=await response.json();
+        console.log(dataset+" reachable; CORS confirmed; "+rows.length+" targeted rows");
+        return {ok:true,json:async()=>rows};
+      }catch(e){
+        if(parent.aborted||e.permanent||attempt===3)throw Error(dataset+": "+e.message);
+        console.log(dataset+" attempt "+attempt+" failed: "+e.message+"; retrying");
+        await sleep(1000*attempt);
+      }
     }
-    return response;
   };
-  for(const [name,id] of Object.entries(A.DATA)){
-    const r=await fetcher(A.url(id,{"$select":"document_id","$limit":"1"}),{signal:AbortSignal.timeout(30000)});
-    if(!r.ok)throw Error(name+" HTTP "+r.status);
-    const rows=await r.json();
-    if(!Array.isArray(rows)||!rows.length)throw Error(name+" missing test row");
-    console.log(name+" reachable; CORS confirmed");
-  }
+  // Avoid unfiltered scans on very large datasets. The actual parcel lookup
+  // verifies Legals, Master and Parties using the same predicates as the app.
   const candidates=sales.transactions.filter(s=>s.in_current_source&&s.property_type==="CONDO"&&s.sale_price>1000).slice(0,3);
   let matches=0;
   for(const s of candidates){
-    const r=await A.lookup(s,{fetcher,signal:AbortSignal.timeout(45000)});
-    if(r.partiesUnavailable)throw Error("Party lookup incomplete in smoke test");
-    matches+=r.docs.length;
+    const r=await A.lookup(s,{fetcher,signal:deadline});
     console.log("Test parcel: "+r.docs.length+" recent documents; truncated="+r.truncated);
-    if(matches)break;
+    if(!r.docs.length)continue;
+    if(r.partiesUnavailable)throw Error("Party lookup incomplete in targeted smoke test");
+    if(!r.docs.some(d=>d.parties.length))throw Error("No joined party records returned for matched documents");
+    matches+=r.docs.length;
+    break;
   }
   if(!matches)throw Error("No recent deed/mortgage joins in three test parcels; investigate coverage");
-  console.log("Joined documents verified: "+matches);
+  console.log("Joined documents and party records verified: "+matches);
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

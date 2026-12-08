@@ -7,3 +7,8 @@ test("duplicate import and conflict",()=>{const x=a.parse(input(r),directory);co
 test("weekly reset preserves archive",()=>{const x=a.parse(input(r),directory);assert.equal(a.weekly(x.local,{start:"2026-12-07",today:"2026-12-07"}).length,0);assert.equal(x.local.length,1);});
 test("reject bad counts and dates",()=>{assert.throws(()=>a.parse({count:89,deeds:[r]},directory));assert.throws(()=>a.parse(input({...r,recordedDate:"2/30/2026"}),directory));assert.throws(()=>a.parse(input(r,{...r,recordedDate:"12/5/2026"}),directory));});
 test("zero amount and local storage",()=>{const x=a.parse(input({...r,amount:"0"}),directory);assert.equal(x.local[0].document_amount,0);const m=new Map(),s={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};a.save(s,x.local);assert.deepEqual(a.read(s),x.local);});
+
+function link(rows,count=rows.length){return "#acris-v1="+Buffer.from(JSON.stringify({v:1,count,rows})).toString("base64url");}
+const tuple=[r.block,r.lot,r.crfn,r.documentDate,r.recordedDate,r.amount];
+test("direct link round trip: 89 rows",()=>{const rows=Array.from({length:89},(_,i)=>[String(i+1),"1",String(2026000000001+i),r.documentDate,r.recordedDate,r.amount]);const h=link(rows);assert.ok(h.length<16000);const x=a.decodeLink(h);assert.equal(x.count,89);assert.equal(a.parse(x,directory).local_documents,89);});
+test("direct link rejects malformed or oversized pages",()=>{assert.throws(()=>a.decodeLink(link([tuple],89)));assert.throws(()=>a.decodeLink(link(Array(100).fill(tuple))));assert.throws(()=>a.decodeLink("#acris-v1="+ "a".repeat(32001)));assert.throws(()=>a.decodeLink(link([["1"]])));assert.throws(()=>a.decodeLink("#wrong=123"));});

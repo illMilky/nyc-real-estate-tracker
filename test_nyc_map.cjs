@@ -61,3 +61,24 @@ test('Parking Hunters compass is a bottom-right map overlay, not a header button
  const recenter=s.slice(s.indexOf('function recenter(){'),s.indexOf('function cancelFollow(){'));
  assert.doesNotMatch(recenter,/bearing\s*=|scale\s*=/);
 });
+
+test('Sitfish distance units and compass direction are independent of map rotation',()=>{
+ const ctx={};vm.runInNewContext(fs.readFileSync('nyc-map.js','utf8'),ctx);
+ const d=ctx.NYCMap.distanceInfo,origin={lat:40.72,lon:-73.85};
+ assert.equal(d(origin,{lat:40.721,lon:-73.85}).text,'365 ft');
+ assert.equal(d(origin,{lat:40.721,lon:-73.85}).direction,'N');
+ assert.equal(d(origin,{lat:40.72,lon:-73.84}).direction,'E');
+ assert.equal(d(origin,{lat:40.71,lon:-73.86}).direction,'SW');
+ assert.equal(d(origin,{lat:40.71,lon:-73.86}).text,'0.9 mi');
+ assert.equal(d(null,origin),null);
+ assert.equal(d(origin,origin).direction,'');
+});
+test('selected property shows direct distance, dashed line, and optional details',()=>{
+ const html=fs.readFileSync('index.html','utf8'),s=fs.readFileSync('nyc-map.js','utf8');
+ assert.match(html,/id="propertyTarget" hidden/);
+ assert.match(html,/onSelect:key=>\{selected=key;updateTarget\(\);\}/);
+ assert.match(html,/distanceInfo\(gpsState\.position,point\)/);
+ assert.match(html,/targetDetails"\)\.onclick=.*detail\(items,true\)/);
+ assert.match(s,/ctx\.setLineDash\(\[2,6\]\)/);
+ assert.match(s,/selected=best&&best\.key!==selected\?best\.key:null/);
+});

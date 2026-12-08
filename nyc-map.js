@@ -235,8 +235,9 @@ function focus(lat,lon){follow=false;center=project([lon,lat]);scale=Math.max(mi
 function setLocation(position){
  const p=position&&Number.isFinite(position.lat)&&Number.isFinite(position.lon)?project([position.lon,position.lat]):null;
  const valid=!!p&&p[0]>=west&&p[0]<=east&&p[1]>=north&&p[1]<=south;
+ const firstFix=!current;
  current=valid?p:null;
- if(current&&follow){center=[...current];constrain();}
+ if(current&&follow){if(firstFix){bearing=0;scale=Math.max(minScale,.42);}center=[...current];constrain();}
  refresh();return valid;
 }
 function recenter(){

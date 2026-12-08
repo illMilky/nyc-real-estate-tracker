@@ -1,0 +1,27 @@
+name: Validate Safari ACRIS import
+on:
+  push:
+    paths:
+      - acris-import.js
+      - test_acris_import.cjs
+      - index.html
+      - .github/workflows/acris-import.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run importer and existing JS tests
+        run: node --test test_acris_import.cjs test_acris.cjs test_weekly.cjs
+      - name: Validate inline page JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html=Path('index.html').read_text()
+          Path('/tmp/tracker-inline.js').write_text('\n'.join(re.findall(r'<script>(.*?)</script>',html,re.S)))
+          PY
+          node --check /tmp/tracker-inline.js

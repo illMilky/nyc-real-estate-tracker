@@ -10,6 +10,10 @@ function day(value){
   if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==s)throw Error("Invalid calendar date");
   return s;
 }
+function propertyType(buildingClass){
+  const prefix=String(buildingClass||"").trim().toUpperCase()[0];
+  return ({A:"SINGLE FAMILY",B:"TWO FAMILY",C:"WALK-UP / RESIDENTIAL",D:"ELEVATOR APARTMENT",R:"CONDO TAX LOT"})[prefix]||"OTHER / UNCLASSIFIED";
+}
 function parse(text,directory){
   const input=typeof text==="string"?JSON.parse(text):text;
   if(!input||!Array.isArray(input.deeds)||!Number.isInteger(input.count)||input.count!==input.deeds.length||input.count<1||input.count>10000)throw Error("Invalid or empty shortcut results");
@@ -29,7 +33,7 @@ function parse(text,directory){
     seen.add(id);
     const p=directory.parcels[bbl];
     if(!p||!AREAS.has(p.neighborhood))continue;
-    local.push({id,bbl,crfn:r.crfn,address:p.address||bbl,neighborhood:p.neighborhood,property_type:"ACRIS DEED",sale_date:doc,recorded_date:recorded,first_detected_et:recorded,document_amount:Number(amount),source:"ACRIS DEED",price_flag:+amount<=1000?"NOMINAL / REVIEW":"",lat:p.lat,lon:p.lon});
+    local.push({id,bbl,crfn:r.crfn,address:p.address||bbl,neighborhood:p.neighborhood,property_type:propertyType(p.building_class),building_class:p.building_class||"",sale_date:doc,recorded_date:recorded,first_detected_et:recorded,document_amount:Number(amount),source:"ACRIS DEED",price_flag:+amount<=1000?"NOMINAL / REVIEW":"",lat:p.lat,lon:p.lon});
   }
   if(dates.size!==1)throw Error("Import one recording day at a time");
   return {day:[...dates][0],row_count:input.count,document_count:docs.size,local,matched_lots:local.length,local_documents:new Set(local.map(x=>x.crfn)).size,unmatched_lots:seen.size-local.length};
@@ -74,6 +78,6 @@ function decodeHandoff(text){
   if(url.protocol!=="https:"||url.hostname!=="illmilky.github.io"||url.pathname!=="/nyc-real-estate-tracker/import.html")throw Error("Unexpected import link");
   return decodeLink(url.hash);
 }
-const api={parse,merge,read,save,weekly,decodeLink,decodeHandoff};
+const api={parse,merge,read,save,weekly,decodeLink,decodeHandoff,propertyType};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AcrisImport=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

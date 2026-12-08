@@ -1,0 +1,14 @@
+{
+  "name": "acris-public-feed",
+  "main": "public-feed-worker.mjs",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "preview_urls": false,
+  "services": [
+    {
+      "binding": "ACRIS_FEED",
+      "service": "personal-dashboard",
+      "entrypoint": "AcrisPublicFeed"
+    }
+  ]
+}

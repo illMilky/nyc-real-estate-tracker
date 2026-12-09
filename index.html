@@ -33,10 +33,6 @@
 .deed-footnote{font-size:10px;line-height:1.35;margin:12px 6% 0}
 #detail small,#detail .muted{color:#444}
 #detail .date-emphasis{color:#111}
-#detail .deed-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 0}
-#detail .deed-actions:has(.acris-lookup:disabled){align-items:start}
-#detail .deed-actions .acris-results{min-width:0;margin:0}
-#detail .deed-actions .acris-results:has(.acris-lookup+div:not(:empty):not([hidden])){grid-column:1/-1}
 #detail .acris-lookup{width:100%;min-height:44px;margin:0;border:1px solid #111;background:#fff;color:#111;font-size:11px;font-weight:700;padding:6px}
 #detail .acris-doc{border-color:#aaa}
 #detail .acris-results a{color:#111}
@@ -175,8 +171,7 @@ function detail(items,focus){
     if(lots.length>1)r.append(node("p",lots.length+" LOCAL LOTS / ONE RECORDED DEED","deed-lot"));
     for(const lot of lots){
       if(lots.length>1)r.append(node("p",address(lot)+" · BBL / "+lot.bbl,"deed-lot"));
-      const actions=node("div",undefined,"deed-actions");
-      actions.append(historyPanel(lot),acrisPanel(lot));r.append(actions);
+
     }
     body.append(r);
   }

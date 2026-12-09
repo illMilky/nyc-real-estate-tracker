@@ -204,7 +204,7 @@ async function fetchDeedParties(crfn,{fetcher=globalThis.fetch,signal}={}){
 }
 function deedParties(item){
   const block=node("div",undefined,"deed-parties");
-  const grantor=node("span","Loading…"),grantee=node("span","Loading…");
+  const grantor=node("span",""),grantee=node("span","");
   for(const [label,value] of [["Grantor",grantor],["Grantee",grantee]]){
     const line=node("p",undefined,"deed-center");
     line.append(node("span",label+" "),value);block.append(line);
@@ -213,11 +213,11 @@ function deedParties(item){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   fetchDeedParties(item.crfn,{signal:controller.signal}).then(result=>{
     if(!block.isConnected)return;
-    grantor.textContent=result.grantor.join("; ")||"Not available";
-    grantee.textContent=result.grantee.join("; ")||"Not available";
+    grantor.textContent=result.grantor.join("; ");
+    grantee.textContent=result.grantee.join("; ");
   }).catch(()=>{
     if(!block.isConnected)return;
-    grantor.textContent=grantee.textContent="Not available";
+    grantor.textContent=grantee.textContent="";
   }).finally(()=>clearTimeout(timer));
   return block;
 }

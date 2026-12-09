@@ -312,6 +312,8 @@ function flipEmbedded(toBack){
  front.inert=toBack;front.setAttribute("aria-hidden",String(toBack));
  back.inert=!toBack;back.setAttribute("aria-hidden",String(!toBack));
  if(toBack){
+   embeddedSelected=null;
+   const info=$("embeddedPropertyTarget");info.hidden=true;info.replaceChildren();
    $("embeddedPropertyBackHead").focus({preventScroll:true});
    if(!embeddedMap&&window.NYCMap){
      target.hidden=false;$("embeddedPropertyMapStage").hidden=false;
@@ -319,7 +321,7 @@ function flipEmbedded(toBack){
      embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedSelected});
      const fit=()=>{embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit()};
      fit();requestAnimationFrame(fit);
-   }else if(embeddedMap)embeddedMap.resize();
+   }else if(embeddedMap){embeddedMap.setPoints(embeddedPoints,{fitView:false,selectedKey:null});embeddedMap.resize();}
    if(!document.hidden)gps.start();updateEmbeddedGPS();
  }else{gps.stop();embeddedMap?.cancelFollow();front.focus({preventScroll:true})}
 }

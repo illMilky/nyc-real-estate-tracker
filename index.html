@@ -244,7 +244,7 @@ function renderMap(fit){
 }
 function openFullMap(s){
   if(!$("mapDialog").open)$("mapDialog").showModal();
-  initMap();if(map){map.resize();renderMap(!s);if(s){const p=locations[s.id];map.focus(p.lat,p.lon);}else{map.recenter();syncGPS();}}else $("mapNote").textContent="MAP UNAVAILABLE · FEED STILL WORKS";
+  initMap();if(map){map.cancelFollow();map.resize();renderMap(true);const p=s&&locations[s.id];if(p)map.focus(p.lat,p.lon);syncGPS();}else $("mapNote").textContent="MAP UNAVAILABLE · FEED STILL WORKS";
 }
 function renderPreview(){
   if(!window.NYCMap){$("previewNote").textContent="MAP UNAVAILABLE";return;}

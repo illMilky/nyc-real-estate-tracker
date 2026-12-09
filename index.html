@@ -39,7 +39,13 @@
 #detail .deed-lot{font-size:12px;text-align:center;overflow-wrap:anywhere}
 
 /* Dedicated property view for the dashboard iframe; normal tracker unchanged. */
-html.dashboard-property main{max-width:540px;padding:12px}
+html.dashboard-property body{background:#fff}
+html.dashboard-property main{max-width:370px;padding:0}
+html.dashboard-property #embeddedPropertyMapStage{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+html.dashboard-property #embeddedPropertyCompass{position:absolute;bottom:10px;right:10px;z-index:3;width:32px;height:36px;min-height:0;padding:0;background:transparent;border:0;color:#52615a;font:10px/1 Helvetica,Arial,sans-serif;display:grid;justify-items:center}
+html.dashboard-property #embeddedPropertyCompass span{font-size:21px;line-height:20px}
+html.dashboard-property #embeddedPropertyTarget{flex:none;margin-top:5px;font:11px/1.25 Helvetica,Arial,sans-serif;text-align:center;color:#111;overflow-wrap:anywhere}
+html.dashboard-property #embeddedPropertyTarget a{color:#365c49;margin-left:6px}
 html.dashboard-property main > :not(#detail){display:none!important}
 html.dashboard-property #detail{position:static;display:block;margin:0 auto;width:100%;max-width:none;max-height:none;overflow:visible;padding:7px;box-shadow:none}
 html.dashboard-property #detail .detail-head{display:none}
@@ -77,6 +83,7 @@ let rows=[],locations={},visible=[],limit=50,map,previewMap,selected=null,locati
 let gpsState={state:"paused",position:null};
 const gps=NYCGPS.create(window.isSecureContext?navigator.geolocation:null,state=>{gpsState=state;syncGPS();});
 function syncGPS(){
+ if(embeddedMode){updateEmbeddedGPS();return}
  const p=gpsState.position;
  if(previewMap)previewMap.setLocation(p);
  const inMap=map?map.setLocation(p):false;
@@ -274,7 +281,9 @@ async function load(){
 
 const embeddedCRFN=new URLSearchParams(location.search).get("dashboard_property");
 const embeddedMode=embeddedCRFN!==null;
-let embeddedMap,embeddedRendered=false,embeddedPoints=[],embeddedFlipped=false;
+let embeddedMap,embeddedRendered=false,embeddedPoints=[],embeddedFlipped=false,embeddedSelected=null,embeddedFocus=null,embeddedAtlasFailed=false;
+const dashboardOrigin='https://personal-dashboard.kavishb96.workers.dev';
+const embeddedPeriod=new URLSearchParams(location.search).get('period');
 if(embeddedMode){
  document.documentElement.classList.add("dashboard-property");
  const panel=$("detail");panel.setAttribute("open","");
@@ -285,7 +294,14 @@ if(embeddedMode){
  const head=node("button","PROPERTY LOCATION");head.id="embeddedPropertyBackHead";head.type="button";head.setAttribute("aria-label","Flip back to title deed");
  const msg=node("p","LOADING PROPERTY…");msg.id="embeddedPropertyStatus";msg.setAttribute("role","status");
  const target=node("div");target.id="embeddedPropertyMap";target.hidden=true;
- front.before(stage);stage.append(faces);faces.append(front,back);back.append(head,target);panel.append(msg);
+ const mapStage=node("div");mapStage.id="embeddedPropertyMapStage";mapStage.hidden=true;
+ const compass=node("button","N");compass.id="embeddedPropertyCompass";compass.type="button";compass.setAttribute("aria-label","Center map on your location");compass.append(node("span","▲"));
+ const info=node("div");info.id="embeddedPropertyTarget";info.hidden=true;
+ mapStage.append(target,compass);
+ front.before(stage);stage.append(faces);faces.append(front,back);back.append(head,mapStage,info);panel.append(msg);
+ compass.addEventListener("click",()=>{if(!embeddedMap)return;if(!embeddedMap.recenter()&&gpsState.state!=="ready"&&gpsState.state!=="locating")gps.restart();updateEmbeddedGPS()});
+ const sendSize=()=>{if(parent!==window)parent.postMessage({type:"acris-card-size",crfn:embeddedCRFN,height:Math.ceil(panel.getBoundingClientRect().height)},dashboardOrigin)};
+ new ResizeObserver(sendSize).observe(panel);requestAnimationFrame(sendSize);
  head.addEventListener("click",()=>flipEmbedded(false));
  back.addEventListener("click",e=>{if(e.target===back||e.target===msg)flipEmbedded(false)});
 }
@@ -297,14 +313,23 @@ function flipEmbedded(toBack){
  back.inert=!toBack;back.setAttribute("aria-hidden",String(!toBack));
  if(toBack){
    $("embeddedPropertyBackHead").focus({preventScroll:true});
-   if(!embeddedMap&&embeddedPoints.length&&window.NYCMap){
-     target.hidden=false;
-     embeddedMap=NYCMap.create(target,{onError:()=>{msg.textContent="STREET ATLAS UNAVAILABLE"}});
-     embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedPoints[0].key});
-     const fit=()=>{embeddedMap.resize();if(embeddedPoints.length===1)embeddedMap.focus(embeddedPoints[0].lat,embeddedPoints[0].lon);else embeddedMap.fit()};
+   if(!embeddedMap&&window.NYCMap){
+     target.hidden=false;$("embeddedPropertyMapStage").hidden=false;
+     embeddedMap=NYCMap.create(target,{onSelect:key=>{embeddedSelected=key;updateEmbeddedGPS()},onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
+     embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedSelected});
+     const fit=()=>{embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit()};
      fit();requestAnimationFrame(fit);
    }else if(embeddedMap)embeddedMap.resize();
- }else front.focus({preventScroll:true});
+   if(!document.hidden)gps.start();updateEmbeddedGPS();
+ }else{gps.stop();embeddedMap?.cancelFollow();front.focus({preventScroll:true})}
+}
+function updateEmbeddedGPS(){
+ if(!embeddedMode||!embeddedFlipped||!embeddedMap)return;
+ const inMap=embeddedMap.setLocation(gpsState.position),msg=$("embeddedPropertyStatus"),info=$("embeddedPropertyTarget");
+ msg.textContent=embeddedAtlasFailed?"STREET ATLAS UNAVAILABLE":gpsState.state==="ready"?(!inMap?"LOCATION OUTSIDE NYC MAP":"TAP ADDRESS TO FLIP BACK"):gpsState.state==="denied"?"LOCATION ACCESS DENIED":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE · TAP COMPASS TO RETRY":"TAP ADDRESS TO FLIP BACK";
+ const items=embeddedSelected?mappedGroups().get(embeddedSelected):null,lot=items?.length?(items[0].lots||[items[0]]).find(x=>groupKey(x)===embeddedSelected):null,point=lot&&locations[lot.id];
+ info.hidden=!point;info.replaceChildren();
+ if(point){const distance=NYCMap.distanceInfo(gpsState.position,point);const link=node("a","Directions");link.href="https://maps.apple.com/?daddr="+point.lat+","+point.lon+"&dirflg=w";link.target="_blank";link.rel="noopener noreferrer";info.append(node("strong",address(lot)),node("span",distance?" · "+distance.text+(distance.direction?" "+distance.direction:"")+" · direct":" · Waiting for GPS"),link)}
 }
 function renderEmbeddedProperty(){
  if(embeddedRendered)return;
@@ -320,9 +345,12 @@ function renderEmbeddedProperty(){
  front.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flipEmbedded(true)}});
  $("embeddedPropertyBackHead").textContent=address(item);
  back.append(msg);
- const mapped=(item.lots||[item]).filter(x=>locations[x.id]);
- embeddedPoints=[...new Map(mapped.map(x=>{const p=locations[x.id],key=p.lat+","+p.lon;return [key,{...p,key,count:1}]})).values()];
- msg.textContent=!embeddedPoints.length?"VERIFIED MAP LOCATION UNAVAILABLE":!window.NYCMap?"MAP UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
+ const chosen=["week","month","30"].includes(embeddedPeriod)?embeddedPeriod:"week";
+ visible=AcrisImport.transactions(AcrisImport.weekly(localDeeds,periodRange(chosen)));
+ if(!visible.some(x=>x.crfn===item.crfn))visible.push(item);
+ embeddedPoints=mapPoints(mappedGroups());
+ const lot=mappedLot(item);embeddedFocus=lot&&locations[lot.id];embeddedSelected=lot?groupKey(lot):null;
+ msg.textContent=!window.NYCMap?"MAP UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
 }
 
 let lastDay=WeeklySales.nyDate();
@@ -332,5 +360,5 @@ if(!embeddedMode){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)gps.stop();else{gps.start();refreshPublished();}});
 window.addEventListener("pagehide",()=>gps.stop());window.addEventListener("pageshow",()=>{if(!document.hidden)gps.start();});if(!document.hidden)gps.start();
 setInterval(()=>{if(!document.hidden){const now=WeeklySales.nyDate();if(now!==lastDay){lastDay=now;applySource();}refreshPublished();}},60000);
-}else{document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!embeddedRendered)refreshPublished()});setInterval(()=>{if(!document.hidden&&!embeddedRendered)refreshPublished()},60000);}
+}else{document.addEventListener('visibilitychange',()=>{if(document.hidden)gps.stop();else{if(embeddedFlipped)gps.start();if(!embeddedRendered)refreshPublished()}});window.addEventListener("pagehide",()=>gps.stop());window.addEventListener("pageshow",()=>{if(embeddedFlipped&&!document.hidden)gps.start()});setInterval(()=>{if(!document.hidden&&!embeddedRendered)refreshPublished()},60000);}
 </script></body></html>

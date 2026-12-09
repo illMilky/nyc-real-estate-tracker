@@ -58,6 +58,8 @@ html.dashboard-property #embeddedPropertyBackHead{display:block;width:100%;flex:
 html.dashboard-property #embeddedPropertyMap{flex:1 1 0;min-height:0;position:relative;overflow:hidden;border:1.5px solid #111;margin-top:7px;background:#26332b}
 html.dashboard-property #embeddedPropertyMap[hidden]{display:none!important}
 html.dashboard-property #embeddedPropertyBack #embeddedPropertyStatus{flex:none;margin:6px 0 0}
+html.dashboard-property #embeddedPropertyStatus[hidden]{display:none!important}
+html.dashboard-property #detail .deed-band,html.dashboard-property #embeddedPropertyBackHead{background:var(--dashboard-deed-band,#f2f0e7)}
 @media(prefers-reduced-motion:reduce){html.dashboard-property #embeddedPropertyFaces{transition:none}}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
@@ -313,7 +315,8 @@ function flipEmbedded(toBack){
    $("embeddedPropertyBackHead").focus({preventScroll:true});
    if(!embeddedMap&&window.NYCMap){
      target.hidden=false;$("embeddedPropertyMapStage").hidden=false;
-     embeddedMap=NYCMap.create(target,{onSelect:key=>{embeddedSelected=key;updateEmbeddedGPS()},onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
+     embeddedMap=NYCMap.create(target,{onSelect:()=>flipEmbedded(false),onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
+     target.addEventListener("click",e=>{if(e.target.closest(".gps-ping")){e.stopPropagation();flipEmbedded(false)}},true);
      embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedSelected});
      const fit=()=>{embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit()};
      fit();requestAnimationFrame(fit);
@@ -324,10 +327,9 @@ function flipEmbedded(toBack){
 function updateEmbeddedGPS(){
  if(!embeddedMode||!embeddedFlipped||!embeddedMap)return;
  const inMap=embeddedMap.setLocation(gpsState.position),msg=$("embeddedPropertyStatus"),info=$("embeddedPropertyTarget");
- msg.textContent=embeddedAtlasFailed?"STREET ATLAS UNAVAILABLE":gpsState.state==="ready"?(!inMap?"LOCATION OUTSIDE NYC MAP":"TAP ADDRESS TO FLIP BACK"):gpsState.state==="denied"?"LOCATION ACCESS DENIED":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
- const items=embeddedSelected?mappedGroups().get(embeddedSelected):null,lot=items?.length?(items[0].lots||[items[0]]).find(x=>groupKey(x)===embeddedSelected):null,point=lot&&locations[lot.id];
- info.hidden=!point;info.replaceChildren();
- if(point){const distance=NYCMap.distanceInfo(gpsState.position,point);const link=node("a","Directions");link.href="https://maps.apple.com/?daddr="+point.lat+","+point.lon+"&dirflg=w";link.target="_blank";link.rel="noopener noreferrer";info.append(node("strong",address(lot)),node("span",distance?" · "+distance.text+(distance.direction?" "+distance.direction:"")+" · direct":" · Waiting for GPS"),link)}
+ msg.textContent=embeddedAtlasFailed?"STREET ATLAS UNAVAILABLE":gpsState.state==="ready"?(!inMap?"LOCATION OUTSIDE NYC MAP":""):gpsState.state==="denied"?"LOCATION ACCESS DENIED":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE":"";
+ msg.hidden=!msg.textContent;
+ info.hidden=true;info.replaceChildren();
 }
 function renderEmbeddedProperty(){
  if(embeddedRendered)return;
@@ -342,13 +344,15 @@ function renderEmbeddedProperty(){
  front.addEventListener("click",()=>flipEmbedded(true));
  front.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flipEmbedded(true)}});
  $("embeddedPropertyBackHead").textContent=address(item);
+ const neighborhood=String(item.neighborhood||"").trim().toUpperCase();
+ $("detail").style.setProperty("--dashboard-deed-band",neighborhood==="FOREST HILLS"?"#b7d3a8":neighborhood==="REGO PARK"?"#ade0f2":"#f2f0e7");
  back.append(msg);
  const chosen=["week","month","30"].includes(embeddedPeriod)?embeddedPeriod:"week";
  visible=AcrisImport.transactions(AcrisImport.weekly(localDeeds,periodRange(chosen)));
  if(!visible.some(x=>x.crfn===item.crfn))visible.push(item);
  embeddedPoints=mapPoints(mappedGroups());
  const lot=mappedLot(item);embeddedFocus=lot&&locations[lot.id];embeddedSelected=null;
- msg.textContent=!window.NYCMap?"MAP UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
+ msg.textContent=!window.NYCMap?"MAP UNAVAILABLE":"";msg.hidden=!msg.textContent;
 }
 
 let lastDay=WeeklySales.nyDate();

@@ -349,7 +349,7 @@ function renderEmbeddedProperty(){
  visible=AcrisImport.transactions(AcrisImport.weekly(localDeeds,periodRange(chosen)));
  if(!visible.some(x=>x.crfn===item.crfn))visible.push(item);
  embeddedPoints=mapPoints(mappedGroups());
- const lot=mappedLot(item);embeddedFocus=lot&&locations[lot.id];embeddedSelected=lot?groupKey(lot):null;
+ const lot=mappedLot(item);embeddedFocus=lot&&locations[lot.id];embeddedSelected=null;
  msg.textContent=!window.NYCMap?"MAP UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
 }
 

@@ -29,7 +29,7 @@ test("single feed and property detail access",()=>{
  assert.match(html,/LAST 30 DAYS/);
  assert.match(html,/AcrisImport\.weekly\(localDeeds/);
  assert.match(html,/archive\.parcels\?\.\[s\.bbl\]/);
- assert.match(html,/r\.append\(historyPanel\(lot\),acrisPanel\(lot\)\)/);
+ assert.doesNotMatch(html,/r\.append\(historyPanel\(lot\),acrisPanel\(lot\)\)/); // The compact title deed intentionally omits these panels.
  assert.match(html,/visible=AcrisImport\.transactions\(/);
 });
 test("property filters use building class rather than document type",()=>{
@@ -90,4 +90,16 @@ test("new lot on existing deed is retained without incrementing deed count",()=>
 test("rolling archive keeps exactly 30 calendar dates including today",()=>{
  const records=[{recorded_date:"2026-11-08"},{recorded_date:"2026-11-09"},{recorded_date:"2026-12-08"},{recorded_date:"2026-12-09"}];
  assert.deepEqual(a.retain(records,"2026-12-08"),records.slice(1,3));
+});
+
+test("deed card colors are shared by standalone and embedded views",()=>{
+ const html=require("node:fs").readFileSync("index.html","utf8");
+ const fn=html.match(/^function deedBandColor\(neighborhood\)\{[^\n]+\}$/m);
+ assert.ok(fn,"Shared color function must exist");
+ const color=require("node:vm").runInNewContext("("+fn[0]+")");
+ for(const [name,expected] of [["FOREST HILLS","#b7d3a8"],["REGO PARK","#ade0f2"],["KEW GARDENS","#f2f0e7"],[" forest hills ","#b7d3a8"],["rego park","#ade0f2"],["", "#f2f0e7"],[null,"#f2f0e7"]])assert.equal(color(name),expected,name);
+ assert.match(html,/band\.style\.setProperty\("--deed-band-color",deedBandColor\(item\.neighborhood\)\)/);
+ assert.match(html,/\$\("embeddedPropertyBackHead"\)\.style\.setProperty\("--deed-band-color",deedBandColor\(item\.neighborhood\)\)/);
+ assert.match(html,/detail\(\[item\],false\)/);
+ assert.match(html,/\.deed-band\{[^}]*background:var\(--deed-band-color,#f2f0e7\)/);
 });

@@ -22,7 +22,7 @@
 #detail .detail-row{padding:0;border:0}
 #detail .detail-row+.detail-row{margin-top:12px;padding-top:12px;border-top:2px solid #111}
 .deed-card{border:1.5px solid #111;padding:7px 7px 10px;text-align:center;background:#fff;container-type:inline-size}
-.deed-band{border:1px solid #111;background:#ade0f2;padding:17px 30px 24px;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.deed-band{border:1px solid #111;background:var(--deed-band-color,#f2f0e7);padding:17px 30px 24px;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .deed-kicker{font-size:clamp(14px,5.4cqw,19px);font-weight:400}
 .deed-address{font-size:clamp(16px,6.5cqw,23px);line-height:1.15;font-weight:700;overflow-wrap:anywhere}
 .deed-amount{font-size:clamp(16px,5.5cqw,20px);margin:9px 0 5px;font-weight:400}
@@ -59,7 +59,7 @@ html.dashboard-property #embeddedPropertyMap{flex:1 1 0;min-height:0;position:re
 html.dashboard-property #embeddedPropertyMap[hidden]{display:none!important}
 html.dashboard-property #embeddedPropertyBack #embeddedPropertyStatus{flex:none;margin:6px 0 0}
 html.dashboard-property #embeddedPropertyStatus[hidden]{display:none!important}
-html.dashboard-property #detail .deed-band,html.dashboard-property #embeddedPropertyBackHead{background:var(--dashboard-deed-band,#f2f0e7)}
+html.dashboard-property #embeddedPropertyBackHead{background:var(--deed-band-color,#f2f0e7)}
 @media(prefers-reduced-motion:reduce){html.dashboard-property #embeddedPropertyFaces{transition:none}}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
@@ -175,6 +175,7 @@ function historyPanel(s){
 }
 function acrisPanel(s){const wrap=node("div",undefined,"acris-results");const button=node("button","VIEW ACRIS RECORDS","acris-lookup");button.type="button";const output=node("div");output.setAttribute("aria-live","polite");wrap.append(button,output);let pending=false,loaded=false;button.onclick=async()=>{if(pending)return;if(loaded){output.hidden=!output.hidden;button.textContent=output.hidden?"VIEW ACRIS RECORDS":"HIDE ACRIS RECORDS";return;}pending=true;button.disabled=true;output.hidden=false;output.textContent="LOADING OFFICIAL ACRIS RECORDS…";const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),60000);try{if(!window.Acris)throw Error("ACRIS module unavailable");const result=await window.Acris.lookup(s,{signal:controller.signal});output.replaceChildren();output.append(node("small",result.scope+" · LATEST AVAILABLE RECORDS"));output.append(node("p","Related documents, not verified matches to this sale. Amounts are as recorded, not necessarily the purchase price or current loan balance.","muted"));if(result.truncated)output.append(node("p","Lookup limited to 1,000 document IDs; older or other records may be omitted.","muted"));if(result.partiesUnavailable)output.append(node("p","Party details unavailable or incomplete.","muted"));if(result.docs.length&&!result.recentCount)output.append(node("p","No returned deeds or mortgages were recorded in the last 12 months. Showing older available documents.","muted"));if(!result.docs.length)output.append(node("p","No matching deeds or mortgages returned within this lookup. This does not establish that no records exist.","muted"));else{output.append(node("p","SHOWING "+result.docs.length+" OF "+result.matchingCount+" MATCHING DOCUMENTS","muted"));for(const d of result.docs){const box=node("div",undefined,"acris-doc");box.append(node("strong",d.document_label),datedNode("p","DOCUMENT DATE / "+WeeklySales.formatDate(d.document_date)),datedNode("p","RECORDED / "+WeeklySales.formatDate(d.recorded_datetime)),node("p","DOCUMENT AMOUNT / "+(d.document_amt!=null&&d.document_amt!==""&&Number.isFinite(Number(d.document_amt))?money(d.document_amt):"NOT AVAILABLE")),node("small","DOC ID / "+d.document_id+(d.crfn?" · CRFN / "+d.crfn:"")));if(d.good_through_date)box.append(datedNode("p","EXTRACT THROUGH / "+WeeklySales.formatDate(d.good_through_date),"muted"));for(const p of d.parties)box.append(node("p","PARTY "+p.party_type+" / "+p.name));output.append(box);}}loaded=true;button.textContent="HIDE ACRIS RECORDS";}catch(e){output.textContent=controller.signal.aborted?"ACRIS REQUEST TIMED OUT. TRY AGAIN.":String(e.message||e);button.textContent="RETRY ACRIS LOOKUP";}finally{clearTimeout(timer);pending=false;button.disabled=false;const link=node("a","OPEN OFFICIAL ACRIS SEARCH ↗");link.href="https://www.nyc.gov/site/finance/property/acris.page";link.target="_blank";link.rel="noopener noreferrer";output.append(node("p"));output.append(link);}};return wrap;}
 function deedLine(label,value){const row=node("div",undefined,"deed-line");row.append(node("span",label),node("span",value));return row;}
+function deedBandColor(neighborhood){const area=String(neighborhood||"").trim().toUpperCase();return area==="FOREST HILLS"?"#b7d3a8":area==="REGO PARK"?"#ade0f2":"#f2f0e7";}
 function detail(items,focus){
   if(!items.length)return;
   const s=items[0],body=$("detailBody");
@@ -183,6 +184,7 @@ function detail(items,focus){
   body.replaceChildren();
   for(const item of items.slice().sort((a,b)=>b.sale_date.localeCompare(a.sale_date))){
     const r=node("div",undefined,"detail-row"),card=node("div",undefined,"deed-card"),band=node("div",undefined,"deed-band");
+    band.style.setProperty("--deed-band-color",deedBandColor(item.neighborhood));
     const deed=item.source==="ACRIS DEED",lots=item.lots||[item];
     band.append(node("span",deed?"TITLE DEED":"PROPERTY RECORD","deed-kicker"),node("strong",address(item),"deed-address"));
     card.append(band,node("p",(deed?"DEED AMOUNT ":"SALE AMOUNT ")+money(deed?item.document_amount:item.sale_price),"deed-amount"));
@@ -344,8 +346,7 @@ function renderEmbeddedProperty(){
  front.addEventListener("click",()=>flipEmbedded(true));
  front.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flipEmbedded(true)}});
  $("embeddedPropertyBackHead").textContent=address(item);
- const neighborhood=String(item.neighborhood||"").trim().toUpperCase();
- $("detail").style.setProperty("--dashboard-deed-band",neighborhood==="FOREST HILLS"?"#b7d3a8":neighborhood==="REGO PARK"?"#ade0f2":"#f2f0e7");
+ $("embeddedPropertyBackHead").style.setProperty("--deed-band-color",deedBandColor(item.neighborhood));
  back.append(msg);
  const chosen=["week","month","30"].includes(embeddedPeriod)?embeddedPeriod:"week";
  visible=AcrisImport.transactions(AcrisImport.weekly(localDeeds,periodRange(chosen)));

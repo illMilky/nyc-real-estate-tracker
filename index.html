@@ -32,6 +32,7 @@
 .deed-center{font-size:clamp(12px,4.5cqw,16px);margin:5px 0;overflow-wrap:anywhere}
 .deed-parties{border-top:1px solid #111;border-bottom:1px solid #111;padding:9px 0;margin:0 3%}
 .deed-parties .deed-center{margin:8px 0}
+.deed-parties[hidden]{display:none!important}
 .deed-footnote{font-size:10px;line-height:1.35;margin:12px 6% 0}
 .deed-footnote.deed-disclaimer{font-size:min(10px,2.85cqw);white-space:nowrap;margin:12px 0 0}
 #detail small,#detail .muted{color:#444}
@@ -204,20 +205,21 @@ async function fetchDeedParties(crfn,{fetcher=globalThis.fetch,signal}={}){
 }
 function deedParties(item){
   const block=node("div",undefined,"deed-parties");
-  const grantor=node("span",""),grantee=node("span","");
-  for(const [label,value] of [["Grantor",grantor],["Grantee",grantee]]){
-    const line=node("p",undefined,"deed-center");
-    line.append(node("span",label+" "),value);block.append(line);
-  }
+  block.hidden=true;
   block.setAttribute("aria-live","polite");
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   fetchDeedParties(item.crfn,{signal:controller.signal}).then(result=>{
     if(!block.isConnected)return;
-    grantor.textContent=result.grantor.join("; ");
-    grantee.textContent=result.grantee.join("; ");
+    for(const [label,names] of [["Grantor",result.grantor],["Grantee",result.grantee]]){
+      if(!names.length)continue;
+      const line=node("p",undefined,"deed-center");
+      line.append(node("span",label+" "),node("span",names.join("; ")));
+      block.append(line);
+    }
+    block.hidden=!block.childElementCount;
   }).catch(()=>{
     if(!block.isConnected)return;
-    grantor.textContent=grantee.textContent="";
+    block.replaceChildren();block.hidden=true;
   }).finally(()=>clearTimeout(timer));
   return block;
 }

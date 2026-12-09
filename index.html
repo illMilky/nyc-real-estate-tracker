@@ -42,8 +42,6 @@
 html.dashboard-property body{background:#fff}
 html.dashboard-property main{max-width:370px;padding:0}
 html.dashboard-property #embeddedPropertyMapStage{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
-html.dashboard-property #embeddedPropertyCompass{position:absolute;bottom:10px;right:10px;z-index:3;width:32px;height:36px;min-height:0;padding:0;background:transparent;border:0;color:#52615a;font:10px/1 Helvetica,Arial,sans-serif;display:grid;justify-items:center}
-html.dashboard-property #embeddedPropertyCompass span{font-size:21px;line-height:20px}
 html.dashboard-property #embeddedPropertyTarget{flex:none;margin-top:5px;font:11px/1.25 Helvetica,Arial,sans-serif;text-align:center;color:#111;overflow-wrap:anywhere}
 html.dashboard-property #embeddedPropertyTarget a{color:#365c49;margin-left:6px}
 html.dashboard-property main > :not(#detail){display:none!important}
@@ -295,11 +293,9 @@ if(embeddedMode){
  const msg=node("p","LOADING PROPERTY…");msg.id="embeddedPropertyStatus";msg.setAttribute("role","status");
  const target=node("div");target.id="embeddedPropertyMap";target.hidden=true;
  const mapStage=node("div");mapStage.id="embeddedPropertyMapStage";mapStage.hidden=true;
- const compass=node("button","N");compass.id="embeddedPropertyCompass";compass.type="button";compass.setAttribute("aria-label","Center map on your location");compass.append(node("span","▲"));
  const info=node("div");info.id="embeddedPropertyTarget";info.hidden=true;
- mapStage.append(target,compass);
+ mapStage.append(target);
  front.before(stage);stage.append(faces);faces.append(front,back);back.append(head,mapStage,info);panel.append(msg);
- compass.addEventListener("click",()=>{if(!embeddedMap)return;if(!embeddedMap.recenter()&&gpsState.state!=="ready"&&gpsState.state!=="locating")gps.restart();updateEmbeddedGPS()});
  const sendSize=()=>{if(parent!==window)parent.postMessage({type:"acris-card-size",crfn:embeddedCRFN,height:Math.ceil(panel.getBoundingClientRect().height)},dashboardOrigin)};
  new ResizeObserver(sendSize).observe(panel);requestAnimationFrame(sendSize);
  head.addEventListener("click",()=>flipEmbedded(false));
@@ -328,7 +324,7 @@ function flipEmbedded(toBack){
 function updateEmbeddedGPS(){
  if(!embeddedMode||!embeddedFlipped||!embeddedMap)return;
  const inMap=embeddedMap.setLocation(gpsState.position),msg=$("embeddedPropertyStatus"),info=$("embeddedPropertyTarget");
- msg.textContent=embeddedAtlasFailed?"STREET ATLAS UNAVAILABLE":gpsState.state==="ready"?(!inMap?"LOCATION OUTSIDE NYC MAP":"TAP ADDRESS TO FLIP BACK"):gpsState.state==="denied"?"LOCATION ACCESS DENIED":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE · TAP COMPASS TO RETRY":"TAP ADDRESS TO FLIP BACK";
+ msg.textContent=embeddedAtlasFailed?"STREET ATLAS UNAVAILABLE":gpsState.state==="ready"?(!inMap?"LOCATION OUTSIDE NYC MAP":"TAP ADDRESS TO FLIP BACK"):gpsState.state==="denied"?"LOCATION ACCESS DENIED":gpsState.state==="locating"?"FINDING YOUR LOCATION…":gpsState.state==="unavailable"?"GPS UNAVAILABLE":"TAP ADDRESS TO FLIP BACK";
  const items=embeddedSelected?mappedGroups().get(embeddedSelected):null,lot=items?.length?(items[0].lots||[items[0]]).find(x=>groupKey(x)===embeddedSelected):null,point=lot&&locations[lot.id];
  info.hidden=!point;info.replaceChildren();
  if(point){const distance=NYCMap.distanceInfo(gpsState.position,point);const link=node("a","Directions");link.href="https://maps.apple.com/?daddr="+point.lat+","+point.lon+"&dirflg=w";link.target="_blank";link.rel="noopener noreferrer";info.append(node("strong",address(lot)),node("span",distance?" · "+distance.text+(distance.direction?" "+distance.direction:"")+" · direct":" · Waiting for GPS"),link)}

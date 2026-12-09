@@ -82,3 +82,15 @@ test('selected property shows direct distance, dashed line, and optional details
  assert.match(s,/ctx\.setLineDash\(\[2,6\]\)/);
  assert.match(s,/selected=best&&best\.key!==selected\?best\.key:null/);
 });
+
+test('opening full transaction map fits data, never follows GPS automatically',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const fn=html.slice(html.indexOf('function openFullMap(s)'),html.indexOf('function renderPreview()'));
+ const calls=[],dialog={open:false,showModal(){this.open=true;calls.push('show')}};
+ const ctx={$:()=>dialog,initMap(){},map:{cancelFollow(){calls.push('cancelFollow')},resize(){calls.push('resize')},focus(lat,lon){calls.push(['focus',lat,lon])},recenter(){throw Error('unexpected GPS recenter')}},locations:{a:{lat:40.72,lon:-73.85}},renderMap(fit){calls.push(['fit',fit])},syncGPS(){calls.push('gps marker')}};
+ vm.createContext(ctx);vm.runInContext(fn,ctx);
+ ctx.openFullMap();
+ assert.deepEqual(calls,['show','cancelFollow','resize',['fit',true],'gps marker']);
+ calls.length=0;ctx.openFullMap({id:'a'});
+ assert.deepEqual(calls,['cancelFollow','resize',['fit',true],['focus',40.72,-73.85],'gps marker']);
+});

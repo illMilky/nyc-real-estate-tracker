@@ -37,6 +37,15 @@
 #detail .acris-doc{border-color:#aaa}
 #detail .acris-results a{color:#111}
 #detail .deed-lot{font-size:12px;text-align:center;overflow-wrap:anywhere}
+
+/* Dedicated property view for the dashboard iframe; normal tracker unchanged. */
+html.dashboard-property main{max-width:540px;padding:12px}
+html.dashboard-property main > :not(#detail){display:none!important}
+html.dashboard-property #detail{position:static;display:block;margin:0 auto;width:100%;max-width:none;max-height:none;overflow:visible;padding:7px;box-shadow:none}
+html.dashboard-property #detail .detail-head{display:none}
+html.dashboard-property #embeddedPropertyStatus{margin:8px;color:#444;font-size:12px;text-align:center}
+html.dashboard-property #embeddedPropertyMap{height:clamp(240px,38dvh,360px);position:relative;overflow:hidden;border:1.5px solid #111;margin-top:8px;background:#26332b}
+html.dashboard-property #embeddedPropertyMap[hidden]{display:none!important}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
 <h2 class="feed-heading"><button type="button" id="feedHeading" aria-label="Transactions this week; switch to this month">TRANSACTIONS THIS WEEK:</button></h2>
@@ -251,12 +260,43 @@ async function load(){
     if(data.version!==1||!Array.isArray(data.records)||data.records.some(x=>!x||typeof x.id!=="string"||typeof x.address!=="string"||typeof x.recorded_date!=="string"))throw Error("Invalid feed");
     localDeeds=AcrisImport.retain(data.records,WeeklySales.nyDate(),31);publishedAt=data.updated_at;localError="";
   }catch(e){localError="PUBLISHED FEED UNAVAILABLE · RETRYING";}
-  applySource();
+  if(embeddedMode)renderEmbeddedProperty();else applySource();
 }
+
+const embeddedCRFN=new URLSearchParams(location.search).get("dashboard_property");
+const embeddedMode=embeddedCRFN!==null;
+let embeddedMap,embeddedRendered=false;
+if(embeddedMode){
+ document.documentElement.classList.add("dashboard-property");
+ const panel=$("detail");panel.setAttribute("open","");
+ const msg=node("p","LOADING PROPERTY…");msg.id="embeddedPropertyStatus";msg.setAttribute("role","status");
+ const target=node("div");target.id="embeddedPropertyMap";target.hidden=true;panel.append(msg,target);
+}
+function renderEmbeddedProperty(){
+ if(embeddedRendered)return;
+ const msg=$("embeddedPropertyStatus"),target=$("embeddedPropertyMap");
+ if(!/^\d{13}$/.test(embeddedCRFN)){msg.textContent="INVALID PROPERTY REFERENCE";return}
+ if(localError){msg.textContent=localError;return}
+ const item=AcrisImport.transactions(localDeeds.filter(x=>x.crfn===embeddedCRFN))[0];
+ if(!item){msg.textContent="PROPERTY NO LONGER IN THE PUBLISHED FEED";return}
+ locations=Object.fromEntries(localDeeds.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)).map(x=>[x.id,{lat:x.lat,lon:x.lon,method:"PLUTO EXACT BBL"}]));
+ detail([item],false);embeddedRendered=true;
+ const mapped=(item.lots||[item]).filter(x=>locations[x.id]),points=[...new Map(mapped.map(x=>{const p=locations[x.id],key=p.lat+","+p.lon;return [key,{...p,key,count:1}]})).values()];
+ if(!points.length){msg.textContent="VERIFIED MAP LOCATION UNAVAILABLE";return}
+ if(!window.NYCMap){msg.textContent="MAP UNAVAILABLE";return}
+ target.hidden=false;msg.textContent="PROPERTY LOCATION";
+ embeddedMap=NYCMap.create(target,{onError:()=>{msg.textContent="STREET ATLAS UNAVAILABLE"}});
+ embeddedMap.setPoints(points,{fitView:true,selectedKey:points[0].key});
+ if(points.length===1)embeddedMap.focus(points[0].lat,points[0].lon);
+ requestAnimationFrame(()=>{embeddedMap.resize();if(points.length===1)embeddedMap.focus(points[0].lat,points[0].lon);else embeddedMap.fit()});
+}
+
 let lastDay=WeeklySales.nyDate();
 let loading=false;async function refreshPublished(){if(loading)return;loading=true;try{await load();lastDay=WeeklySales.nyDate();}finally{loading=false;}}
 refreshPublished();
+if(!embeddedMode){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)gps.stop();else{gps.start();refreshPublished();}});
 window.addEventListener("pagehide",()=>gps.stop());window.addEventListener("pageshow",()=>{if(!document.hidden)gps.start();});if(!document.hidden)gps.start();
 setInterval(()=>{if(!document.hidden){const now=WeeklySales.nyDate();if(now!==lastDay){lastDay=now;applySource();}refreshPublished();}},60000);
+}else{document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!embeddedRendered)refreshPublished()});setInterval(()=>{if(!document.hidden&&!embeddedRendered)refreshPublished()},60000);}
 </script></body></html>

@@ -78,7 +78,7 @@ test('selected property shows direct distance, dashed line, and optional details
  assert.match(html,/id="propertyTarget" hidden/);
  assert.match(html,/onSelect:key=>\{selected=key;updateTarget\(\);\}/);
  assert.match(html,/distanceInfo\(gpsState\.position,point\)/);
- assert.match(html,/targetDetails"\)\.onclick=.*detail\(items,true\)/);
+ assert.match(html,/targetDetails"\)\.onclick=.*openPropertyCard\(items,selected\)/);
  assert.match(s,/ctx\.setLineDash\(\[2,6\]\)/);
  assert.match(s,/selected=best&&best\.key!==selected\?best\.key:null/);
 });

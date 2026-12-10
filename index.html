@@ -22,7 +22,8 @@
 #detail .detail-row{padding:0;border:0}
 #detail .detail-row+.detail-row{margin-top:12px;padding-top:12px;border-top:2px solid #111}
 .deed-card{border:1.5px solid #111;padding:7px 7px 10px;text-align:center;background:#fff;container-type:inline-size;display:flex;flex-direction:column;aspect-ratio:7 / 8;font-family:var(--deed-font);font-weight:400}
-:root{--deed-font:"Kabel LT Std","ITC Kabel Std","ITC Kabel","Neue Kabel","Kabel","Futura PT","Futura","Avenir Next","Century Gothic",Arial,sans-serif}
+:root{--deed-font:"Futura","Futura PT","Futura LT","Futura Std","Century Gothic",Arial,sans-serif;--deed-title-font:"Copperplate Gothic Bold","Copperplate Gothic","Copperplate Gothic Std","Copperplate",var(--deed-font)}
+.deed-band{font-family:var(--deed-title-font)}
 .deed-band{border:1px solid #111;background:var(--deed-band-color,#f2f0e7);padding:17px 30px 24px;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .deed-kicker{font-size:clamp(14px,5.4cqw,19px);font-weight:500;letter-spacing:.035em}
 .deed-address{font-size:clamp(16px,6.5cqw,23px);line-height:1.15;font-weight:700;overflow-wrap:anywhere}
@@ -59,7 +60,7 @@ html.dashboard-property #detail .detail-head{display:none}
 #detailBody,#embeddedPropertyBack{backface-visibility:hidden;-webkit-backface-visibility:hidden}
 #detailBody[role="button"]{cursor:pointer;touch-action:manipulation}
 #embeddedPropertyBack{position:absolute;inset:0;transform:rotateY(180deg);display:flex;flex-direction:column;background:#fff;border:1.5px solid #111;padding:7px;overflow:hidden}
-#embeddedPropertyBackHead{display:block;width:100%;flex:none;min-height:44px;background:var(--deed-band-color,#f2f0e7);color:#111;border:1px solid #111;padding:10px;font:700 15px/1.3 var(--deed-font);overflow-wrap:anywhere}
+#embeddedPropertyBackHead{display:block;width:100%;flex:none;min-height:44px;background:var(--deed-band-color,#f2f0e7);color:#111;border:1px solid #111;padding:10px;font:700 15px/1.3 var(--deed-title-font);overflow-wrap:anywhere}
 #embeddedPropertyMap{flex:1 1 0;min-height:0;position:relative;overflow:hidden;border:1.5px solid #111;margin-top:7px;background:#26332b}
 #embeddedPropertyMap[hidden]{display:none!important}
 #embeddedPropertyBack #embeddedPropertyStatus{flex:none;margin:6px 0 0}

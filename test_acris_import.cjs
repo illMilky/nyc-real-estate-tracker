@@ -111,9 +111,10 @@ test("standalone feed opens the shared flipping card, not the full map",()=>{
  const row=section("function saleRow(s)","function renderFeed");
  assert.match(row,/openPropertyCard\(\[s\]\)/);
  assert.doesNotMatch(row,/openFullMap\(/);
- assert.match(html,/#embeddedPropertyFaces\[data-flipped="true"\]\{transform:rotateY\(180deg\)/);
+ assert.match(html,/#embeddedPropertyFaces\[data-flipped="true"\] #detailBody\{transform:rotateY\(180deg\);pointer-events:none/);
+ assert.match(html,/#embeddedPropertyFaces\[data-flipped="true"\] #embeddedPropertyBack\{transform:rotateY\(0deg\);pointer-events:auto/);
  assert.match(script,/preparePropertyCard\(item\);/);
- assert.match(script,/panel\.addEventListener\("close",resetPropertyCard\)/);
+ assert.match(script,/panel\.addEventListener\("close",\(\)=>\{resetTap\(\);resetPropertyCard\(\)\}\)/);
  const calls=[],els=new Map();
  const $=id=>{if(!els.has(id))els.set(id,{dataset:{},setAttribute(){},focus(){},replaceChildren(){}});return els.get(id)};
  const card=section("function resetPropertyCard()","function updateEmbeddedGPS()");
@@ -133,4 +134,30 @@ test("standalone feed opens the shared flipping card, not the full map",()=>{
  ctx.flipEmbedded(true);ctx.resetPropertyCard();
  assert.equal($("embeddedPropertyFaces").dataset.flipped,"false");
  assert.equal(ctx.embeddedRendered,false);
+});
+
+test("shared card returns from map taps without click-through, but preserves map gestures",()=>{
+ const html=require("node:fs").readFileSync("index.html","utf8");
+ const start=html.indexOf(" let tap=null, suppressFrontClick=false;");
+ const end=html.indexOf("\n}\nfunction resetPropertyCard",start);
+ assert.ok(start>=0&&end>start);
+ const canvas={};
+ function el(){const handlers={};return {addEventListener:(k,fn)=>handlers[k]=fn,fire:(k,e={})=>handlers[k]?.({detail:1,button:0,clientX:0,clientY:0,pointerId:1,target:canvas,stopPropagation(){},preventDefault(){},...e})}}
+ for(const embeddedMode of [true,false]){
+  const stage=el(),front=el(),back=el(),panel=el(),target=el();target.contains=x=>x===canvas;
+  const ctx={stage,front,back,panel,target,embeddedMode,embeddedFlipped:false,flipEmbedded(toBack){ctx.embeddedFlipped=toBack},resetPropertyCard(){ctx.embeddedFlipped=false}};
+  require("node:vm").runInNewContext(html.slice(start,end),ctx);
+  for(let i=0;i<5;i++){
+   stage.fire("pointerdown");front.fire("click");assert.equal(ctx.embeddedFlipped,true);
+   back.fire("pointerdown");back.fire("pointerup",{clientX:6});assert.equal(ctx.embeddedFlipped,false);
+   front.fire("click");assert.equal(ctx.embeddedFlipped,false);
+  }
+  stage.fire("pointerdown");front.fire("click");
+  back.fire("pointerdown");back.fire("pointermove",{clientX:30});back.fire("pointerup",{clientX:30});back.fire("click");assert.equal(ctx.embeddedFlipped,true);
+  back.fire("pointerdown");back.fire("pointerdown",{pointerId:2});back.fire("pointerup",{pointerId:2});back.fire("pointerup");assert.equal(ctx.embeddedFlipped,true);
+  back.fire("pointerdown");back.fire("pointercancel");back.fire("pointerup");assert.equal(ctx.embeddedFlipped,true);
+  back.fire("click",{target:back});assert.equal(ctx.embeddedFlipped,false);
+  front.fire("keydown",{key:"Enter"});assert.equal(ctx.embeddedFlipped,true);
+  back.fire("click",{target:{},detail:0});assert.equal(ctx.embeddedFlipped,false);
+ }
 });

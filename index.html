@@ -21,7 +21,7 @@
 #detail button:focus-visible{outline:2px solid #111;outline-offset:1px}
 #detail .detail-row{padding:0;border:0}
 #detail .detail-row+.detail-row{margin-top:12px;padding-top:12px;border-top:2px solid #111}
-.deed-card{border:1.5px solid #111;padding:7px 7px 10px;text-align:center;background:#fff;container-type:inline-size}
+.deed-card{border:1.5px solid #111;padding:7px 7px 10px;text-align:center;background:#fff;container-type:inline-size;display:flex;flex-direction:column;aspect-ratio:7 / 8}
 .deed-band{border:1px solid #111;background:var(--deed-band-color,#f2f0e7);padding:17px 30px 24px;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .deed-kicker{font-size:clamp(14px,5.4cqw,19px);font-weight:400}
 .deed-address{font-size:clamp(16px,6.5cqw,23px);line-height:1.15;font-weight:700;overflow-wrap:anywhere}
@@ -34,7 +34,7 @@
 .deed-parties .deed-center{margin:8px 0}
 .deed-parties[hidden]{display:none!important}
 .deed-footnote{font-size:10px;line-height:1.35;margin:12px 6% 0}
-.deed-footnote.deed-disclaimer{font-size:min(10px,2.85cqw);white-space:nowrap;margin:12px 0 0}
+.deed-footnote.deed-disclaimer{font-size:min(10px,2.85cqw);white-space:nowrap;margin:auto 0 0;padding-top:12px}
 #detail small,#detail .muted{color:#444}
 #detail .date-emphasis{color:#111}
 #detail .acris-lookup{width:100%;min-height:44px;margin:0;border:1px solid #111;background:#fff;color:#111;font-size:11px;font-weight:700;padding:6px}

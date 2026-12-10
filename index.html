@@ -32,8 +32,8 @@
 .deed-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;align-items:baseline;font-size:clamp(12px,4.5cqw,16px);line-height:1.3}
 .deed-line span:last-child{text-align:right;overflow-wrap:anywhere}
 .deed-center{font-size:clamp(12px,4.5cqw,16px);margin:5px 0;overflow-wrap:anywhere}
-.deed-parties{border-top:1px solid #111;border-bottom:1px solid #111;padding:9px 0;margin:0 3%}
-.deed-parties .deed-center{margin:8px 0}
+.deed-parties{border-top:1px solid #111;border-bottom:1px solid #111;padding:9px 4%;margin:0 3%}
+.deed-parties .deed-line{grid-template-columns:max-content minmax(0,1fr);margin:8px 0}
 .deed-parties[hidden]{display:none!important}
 .deed-footnote{font-size:10px;line-height:1.35;margin:12px 6% 0}
 .deed-footnote.deed-disclaimer{font-size:min(10px,2.85cqw);white-space:nowrap;margin:auto 0 0;padding-top:12px}
@@ -205,6 +205,13 @@ async function fetchDeedParties(crfn,{fetcher=globalThis.fetch,signal}={}){
   }
   return {grantor:[...names["1"]],grantee:[...names["2"]]};
 }
+function displayDeedPartyName(name){
+  const original=String(name||"").trim();
+  const parts=original.split(",").map(part=>part.trim());
+  const entity=/\b(?:L\.?\s*L\.?\s*C\.?|L\.?\s*L\.?\s*P\.?|L\.?\s*P\.?|P\.?\s*C\.?|INC(?:ORPORATED)?|CORP(?:ORATION)?|LTD|LIMITED|COMPANY|CO|TRUST(?:EE|EES)?|ESTATE|BANK|ASSOCIATION|PARTNERSHIP|HOLDINGS|REALTY|PROPERTIES|FOUNDATION|AUTHORITY|GOVERNMENT|CONDOMINIUM|FUND|SOCIETY|CHURCH|UNIVERSITY|HDFC|NA|N\.A\.)\b/i;
+  if(parts.length!==2||parts.some(part=>!part)||entity.test(original)||/\b(?:JR|SR|II|III|IV|V)\.?$/i.test(parts[1])&&/^(?:JR|SR|II|III|IV|V)\.?$/i.test(parts[1]))return original;
+  return parts[1]+" "+parts[0];
+}
 function deedParties(item){
   const block=node("div",undefined,"deed-parties");
   block.hidden=true;
@@ -214,9 +221,7 @@ function deedParties(item){
     if(!block.isConnected)return;
     for(const [label,names] of [["Grantor",result.grantor],["Grantee",result.grantee]]){
       if(!names.length)continue;
-      const line=node("p",undefined,"deed-center");
-      line.append(node("span",label+" "),node("span",names.join("; ")));
-      block.append(line);
+      block.append(deedLine(label,names.map(displayDeedPartyName).join(", ")));
     }
     block.hidden=!block.childElementCount;
   }).catch(()=>{

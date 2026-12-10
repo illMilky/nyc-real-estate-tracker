@@ -55,18 +55,20 @@ html.dashboard-property #detail{position:static;display:block;margin:0 auto;widt
 html.dashboard-property #detail .detail-head{display:none}
 #embeddedPropertyStatus{margin:8px;color:#444;font-size:12px;text-align:center}
 #embeddedPropertyFlip{position:relative;perspective:1200px}
-#embeddedPropertyFaces{position:relative;transform-style:preserve-3d;transition:transform 480ms ease-in-out}
-#embeddedPropertyFaces[data-flipped="true"]{transform:rotateY(180deg)}
-#detailBody,#embeddedPropertyBack{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+#embeddedPropertyFaces{position:relative}
+#detailBody,#embeddedPropertyBack{backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform 480ms ease-in-out}
+#detailBody{position:relative;transform:rotateY(0deg);z-index:1}
+#embeddedPropertyFaces[data-flipped="true"] #detailBody{transform:rotateY(180deg);pointer-events:none;z-index:0}
+#embeddedPropertyFaces[data-flipped="true"] #embeddedPropertyBack{transform:rotateY(0deg);pointer-events:auto;z-index:1}
 #detailBody[role="button"]{cursor:pointer;touch-action:manipulation}
-#embeddedPropertyBack{position:absolute;inset:0;transform:rotateY(180deg);display:flex;flex-direction:column;background:#fff;border:1.5px solid #111;padding:7px;overflow:hidden}
+#embeddedPropertyBack{position:absolute;inset:0;transform:rotateY(-180deg);pointer-events:none;display:flex;flex-direction:column;background:#fff;border:1.5px solid #111;padding:7px;overflow:hidden}
 #embeddedPropertyBackHead{display:block;width:100%;flex:none;min-height:44px;background:var(--deed-band-color,#f2f0e7);color:#111;border:1px solid #111;padding:10px;font:700 15px/1.3 var(--deed-title-font);overflow-wrap:anywhere}
 #embeddedPropertyMap{flex:1 1 0;min-height:0;position:relative;overflow:hidden;border:1.5px solid #111;margin-top:7px;background:#26332b}
 #embeddedPropertyMap[hidden]{display:none!important}
 #embeddedPropertyBack #embeddedPropertyStatus{flex:none;margin:6px 0 0}
 #embeddedPropertyStatus[hidden]{display:none!important}
 #embeddedPropertyBackHead{background:var(--deed-band-color,#f2f0e7)}
-@media(prefers-reduced-motion:reduce){#embeddedPropertyFaces{transition:none}}
+@media(prefers-reduced-motion:reduce){#detailBody,#embeddedPropertyBack{transition:none}}
 </style></head>
 <body><main><header class="top"><h1>NYC REAL ESTATE</h1><p class="muted">FOREST HILLS / REGO PARK / KEW GARDENS</p></header>
 <h2 class="feed-heading"><button type="button" id="feedHeading" aria-label="Transactions this week; switch to this month">TRANSACTIONS THIS WEEK:</button></h2>
@@ -355,11 +357,34 @@ const embeddedPeriod=new URLSearchParams(location.search).get('period');
  front.before(stage);stage.append(faces);faces.append(front,back);back.append(head,mapStage,info);panel.append(msg);
  const sendSize=()=>{if(parent!==window)parent.postMessage({type:"acris-card-size",crfn:embeddedCRFN,height:Math.ceil(panel.getBoundingClientRect().height)},dashboardOrigin)};
  if(embeddedMode){new ResizeObserver(sendSize).observe(panel);requestAnimationFrame(sendSize);}
- front.addEventListener("click",()=>flipEmbedded(true));
+ // Treat a tap on the map as a card action, not as a marker-selection action.
+ // Keep drag/pinch gestures available and ignore the synthetic click after a flip.
+ let tap=null, suppressFrontClick=false;
+ const pointers=new Set();
+ const resetTap=()=>{tap=null;pointers.clear();suppressFrontClick=false};
+ stage.addEventListener("pointerdown",e=>{if(!embeddedFlipped)suppressFrontClick=false},true);
+ front.addEventListener("click",e=>{if(suppressFrontClick&&e.detail!==0)return;flipEmbedded(true)});
  front.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flipEmbedded(true)}});
- if(!embeddedMode)panel.addEventListener("close",resetPropertyCard);
- head.addEventListener("click",()=>flipEmbedded(false));
- back.addEventListener("click",e=>{if(e.target===back||e.target===msg)flipEmbedded(false)});
+ if(!embeddedMode)panel.addEventListener("close",()=>{resetTap();resetPropertyCard()});
+ back.addEventListener("pointerdown",e=>{
+   if(!embeddedFlipped||!target.contains(e.target)||e.button!==0)return;
+   pointers.add(e.pointerId);
+   tap=pointers.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+ },true);
+ back.addEventListener("pointermove",e=>{
+   if(tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;
+ },true);
+ back.addEventListener("pointercancel",e=>{pointers.delete(e.pointerId);tap=null},true);
+ back.addEventListener("pointerup",e=>{
+   if(!pointers.delete(e.pointerId))return;
+   const isTap=embeddedFlipped&&tap?.id===e.pointerId&&!pointers.size&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=10;
+   tap=null;
+   if(isTap){suppressFrontClick=true;flipEmbedded(false)}
+ });
+ back.addEventListener("click",e=>{
+   if(!embeddedFlipped){e.stopPropagation();return}
+   if(!target.contains(e.target)||e.detail===0)flipEmbedded(false);
+ });
 }
 function resetPropertyCard(){
  embeddedRendered=false;embeddedFlipped=false;
@@ -387,8 +412,7 @@ function flipEmbedded(toBack){
    $("embeddedPropertyBackHead").focus({preventScroll:true});
    if(!embeddedMap&&window.NYCMap){
      target.hidden=false;$("embeddedPropertyMapStage").hidden=false;
-     embeddedMap=NYCMap.create(target,{onSelect:()=>flipEmbedded(false),onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
-     target.addEventListener("click",e=>{if(e.target.closest(".gps-ping")){e.stopPropagation();flipEmbedded(false)}},true);
+     embeddedMap=NYCMap.create(target,{onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
      embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedSelected});
      const fit=()=>{embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit()};
      fit();requestAnimationFrame(fit);

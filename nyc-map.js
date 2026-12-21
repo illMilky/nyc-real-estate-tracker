@@ -15,6 +15,58 @@ function loadShared(){
   if(!atlasPromise)atlasPromise=fetch("data/nyc-map-atlas.json").then(r=>{if(!r.ok)throw Error("Map atlas unavailable");return r.json()}).then(async a=>{const [[rings,lines],names]=await Promise.all([unpack(a.atlas),unpack(a.streetNamesPacked)]);return {rings,lines,names};}).catch(e=>{atlasPromise=null;throw e});
   return atlasPromise;
 }
+// Open on the dominant local street grid. No network, location tracking, or added controls.
+function openingStreetGrid(projectPoint, apply) {
+  let roads, anchor, settled = false;
+  const halfPi = Math.PI / 2;
+  const fold = (angle) => angle - Math.round(angle / halfPi) * halfPi;
+  function solve(lines, [cx, cy], radius) {
+    const radius2 = radius * radius, samples = [];
+    let re = 0, im = 0, weight = 0, roadCount = 0;
+    for (const [, line] of lines) {
+      let used = false;
+      let [ax, ay] = projectPoint(line[0], line[1]);
+      for (let i = 2; i < line.length; i += 2) {
+        const [bx, by] = projectPoint(line[i], line[i+1]);
+        const dx = bx-ax, dy = by-ay, len2 = dx*dx+dy*dy;
+        if (len2 >= 12*12) {
+          const t = Math.max(0, Math.min(1, ((cx-ax)*dx+(cy-ay)*dy)/len2));
+          const dist2 = (ax+t*dx-cx)**2+(ay+t*dy-cy)**2;
+          if (dist2 < radius2) {
+            const angle = Math.atan2(dy,dx);
+            const w = Math.min(90, Math.sqrt(len2)) * (1-dist2/radius2)**2;
+            re += w*Math.cos(4*angle); im += w*Math.sin(4*angle); weight += w;
+            samples.push([angle, w]); used = true;
+          }
+        }
+        ax=bx; ay=by;
+      }
+      if (used) roadCount++;
+    }
+    if (roadCount < 6 || weight < 160 || Math.hypot(re,im) < .62*weight) return null;
+    const base = fold(Math.atan2(im,re)/4);
+    let along = 0, across = 0;
+    for (const [angle,w] of samples) {
+      const axis = Math.round((angle-base)/halfPi);
+      if (Math.abs(angle-base-axis*halfPi) > Math.PI/12) continue;
+      if (axis%2===0) along+=w; else across+=w;
+    }
+    // Don't infer a grid from one avenue, a ramp, or a group of parallel lines.
+    return Math.min(along,across) >= .13*weight ? -base : null;
+  }
+  function finish() {
+    if (settled || !roads || !anchor) return;
+    const bearing = solve(roads,anchor,180) ?? solve(roads,anchor,280) ?? solve(roads,anchor,360);
+    settled=true; roads=anchor=undefined;
+    if (bearing) apply(bearing);
+  }
+  return {
+    load(lines) { if (!settled) { roads=lines; finish(); } },
+    select(point) { if (!settled && !anchor) { anchor=[...point]; finish(); } },
+    lock() { settled=true; roads=anchor=undefined; },
+  };
+}
+
 function create(container,{interactive=true,onSelect=()=>{},onError=()=>{}}={}){
 const map=document.createElement("canvas");map.style.cssText="display:block;width:100%;height:100%;touch-action:"+(interactive?"none":"auto");map.setAttribute("aria-label",interactive?"Transaction map. Drag to pan, pinch to zoom or rotate. Property details are also available from the feed.":"Transaction map preview");if(interactive)map.tabIndex=0;else map.setAttribute("aria-hidden","true");container.replaceChildren(map);
 const ping=document.createElement(interactive?"button":"span");
@@ -31,7 +83,11 @@ const middle = (a,b) => (a+b)/2;
 const clamp = (n,min,max) => Math.max(min, Math.min(max,n));
 
 let center=project([-73.855,40.725]),scale=0,w=0,h=0,minScale=.01,bearing=0,land=[],streets=[],labelStreets=[],pending=false,selected=null,points=[];
-let current=null,follow=false;
+let current=null,follow=false,roadLines=null,gridRefit=false;
+const newGrid=()=>openingStreetGrid(gridPoint,value=>{bearing=value;if(gridRefit)fit();else{constrain();refresh();}});
+let openGrid=newGrid();
+function resetOpeningGrid(){openGrid.lock();openGrid=newGrid();bearing=0;if(roadLines)openGrid.load(roadLines);}
+function alignOpeningGrid({fitView=false}={}){gridRefit=fitView;openGrid.select(center);}
 const MAP_ROTATION=true,STREET_LABELS=true;
 const rotate = ([x,y], angle) => [x*Math.cos(angle)-y*Math.sin(angle), x*Math.sin(angle)+y*Math.cos(angle)];
 const screen = ([x,y]) => {
@@ -74,6 +130,7 @@ function paths(rings) {
 
 async function loadAtlas() {
   const {rings,lines,names}=await loadShared();
+  roadLines=lines;openGrid.load(lines);
   land = rings.map(paths);
   streets = lines.map(([major,line]) => ({...paths([line]),major}));
   refresh();
@@ -189,6 +246,7 @@ const point = e => {const r=map.getBoundingClientRect();return [e.clientX-r.left
 if(interactive){
 map.onpointerdown=e=>{
   if(e.button!==0)return;
+  openGrid.lock();
   if(!fingers.size){moved=false;origin=point(e)}else moved=true;
   fingers.set(e.pointerId,point(e));map.setPointerCapture(e.pointerId);
 };
@@ -220,7 +278,7 @@ map.onpointerup=e=>{
 };
 map.onpointercancel=e=>{moved=true;fingers.delete(e.pointerId)};
 map.onlostpointercapture=e=>{if(fingers.delete(e.pointerId))moved=true;};
-map.onwheel=e=>{e.preventDefault();follow=false;zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
+map.onwheel=e=>{e.preventDefault();openGrid.lock();follow=false;zoom(Math.exp(-clamp(e.deltaY,-300,300)*.003),point(e));constrain();refresh()};
 map.onkeydown=e=>{
   const k=e.key;
   if(k==='Escape'){selected=null;refresh();onSelect(null);return}
@@ -229,7 +287,7 @@ map.onkeydown=e=>{
     const d=rotate([k==='ArrowLeft'?-w/4:k==='ArrowRight'?w/4:0,k==='ArrowUp'?-h/4:k==='ArrowDown'?h/4:0],-bearing);
     center[0]+=d[0]/scale;center[1]+=d[1]/scale;
   } else return;
-  follow=false;e.preventDefault();constrain();refresh();
+  openGrid.lock();follow=false;e.preventDefault();constrain();refresh();
 };
 }
 
@@ -238,9 +296,11 @@ function fit(){
  if(!w||!h)return;
  const locations=points.length?points.map(p=>p.world):[project([-73.885,40.704]),project([-73.828,40.747])];
  const xs=locations.map(p=>p[0]),ys=locations.map(p=>p[1]),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys);
- bearing=0;center=[middle(a,b),middle(c,d)];
+ center=[middle(a,b),middle(c,d)];
  const padding=interactive?70:26;
- scale=clamp(Math.min(Math.max(1,w-padding)/Math.max(1,b-a),Math.max(1,h-padding)/Math.max(1,d-c)),minScale,interactive?.95:.45);
+ const rotated=locations.map(([x,y])=>rotate([x-center[0],y-center[1]],bearing));
+ const dx=2*Math.max(...rotated.map(p=>Math.abs(p[0]))),dy=2*Math.max(...rotated.map(p=>Math.abs(p[1])));
+ scale=clamp(Math.min(Math.max(1,w-padding)/Math.max(1,dx),Math.max(1,h-padding)/Math.max(1,dy)),minScale,interactive?.95:.45);
  constrain();refresh();
 }
 function setPoints(items,{fitView=false,selectedKey=null}={}){
@@ -258,6 +318,7 @@ function setLocation(position){
 }
 function recenter(){
  if(!interactive)return false;
+ openGrid.lock();
  follow=true;
  if(!current)return false;
  center=[...current];constrain();refresh();return true;
@@ -265,7 +326,7 @@ function recenter(){
 function cancelFollow(){follow=false;}
 
 const observer=new ResizeObserver(resize);observer.observe(container);resize();loadAtlas().catch(onError);
-return {setPoints,fit,resize,focus,setLocation,recenter,cancelFollow};
+return {setPoints,fit,resize,focus,setLocation,recenter,cancelFollow,resetOpeningGrid,alignOpeningGrid};
 }
 root.NYCMap={create,distanceInfo};
 })(globalThis);

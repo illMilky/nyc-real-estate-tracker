@@ -87,10 +87,10 @@ test('opening full transaction map fits data, never follows GPS automatically',(
  const html=fs.readFileSync('index.html','utf8');
  const fn=html.slice(html.indexOf('function openFullMap(s)'),html.indexOf('function renderPreview()'));
  const calls=[],dialog={open:false,showModal(){this.open=true;calls.push('show')}};
- const ctx={$:()=>dialog,initMap(){},map:{cancelFollow(){calls.push('cancelFollow')},resize(){calls.push('resize')},focus(lat,lon){calls.push(['focus',lat,lon])},recenter(){throw Error('unexpected GPS recenter')}},locations:{a:{lat:40.72,lon:-73.85}},renderMap(fit){calls.push(['fit',fit])},syncGPS(){calls.push('gps marker')}};
+ const ctx={$:()=>dialog,initMap(){},map:{resetOpeningGrid(){calls.push('reset grid')},alignOpeningGrid({fitView}){calls.push(['align grid',fitView])},cancelFollow(){calls.push('cancelFollow')},resize(){calls.push('resize')},focus(lat,lon){calls.push(['focus',lat,lon])},recenter(){throw Error('unexpected GPS recenter')}},locations:{a:{lat:40.72,lon:-73.85}},renderMap(fit){calls.push(['fit',fit])},syncGPS(){calls.push('gps marker')}};
  vm.createContext(ctx);vm.runInContext(fn,ctx);
  ctx.openFullMap();
- assert.deepEqual(calls,['show','cancelFollow','resize',['fit',true],'gps marker']);
+ assert.deepEqual(calls,['show','reset grid','cancelFollow','resize',['fit',true],['align grid',true],'gps marker']);
  calls.length=0;ctx.openFullMap({id:'a'});
  assert.deepEqual(calls,['cancelFollow','resize',['fit',true],['focus',40.72,-73.85],'gps marker']);
 });

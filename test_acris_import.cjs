@@ -118,7 +118,7 @@ test("standalone feed opens the shared flipping card, not the full map",()=>{
  const calls=[],els=new Map();
  const $=id=>{if(!els.has(id))els.set(id,{dataset:{},setAttribute(){},focus(){},replaceChildren(){}});return els.get(id)};
  const card=section("function resetPropertyCard()","function updateEmbeddedGPS()");
- const ctx={$,embeddedRendered:false,embeddedFlipped:false,embeddedMap:{cancelFollow(){},setPoints(){},resize(){},focus(lat,lon){calls.push(["focus",lat,lon])}},embeddedPoints:[],embeddedFocus:{lat:40.72,lon:-73.84},embeddedMode:false,embeddedSelected:null,document:{hidden:false},gps:{start(){},stop(){calls.push(["stopGPS"])}},detail(items){calls.push(["detail",items[0].address])},preparePropertyCard(){ctx.embeddedRendered=true},updateEmbeddedGPS(){}};
+ const ctx={$,embeddedRendered:false,embeddedFlipped:false,embeddedMap:{resetOpeningGrid(){calls.push(['reset grid'])},alignOpeningGrid({fitView}){calls.push(['align grid',fitView])},cancelFollow(){},setPoints(){},resize(){},focus(lat,lon){calls.push(["focus",lat,lon])}},embeddedPoints:[],embeddedFocus:{lat:40.72,lon:-73.84},embeddedMode:false,embeddedSelected:null,document:{hidden:false},gps:{start(){},stop(){calls.push(["stopGPS"])}},detail(items){calls.push(["detail",items[0].address])},preparePropertyCard(){ctx.embeddedRendered=true},updateEmbeddedGPS(){}};
  require("node:vm").createContext(ctx);
  require("node:vm").runInContext(card,ctx);
  ctx.openPropertyCard([{address:"TEST"}]);
@@ -130,7 +130,7 @@ test("standalone feed opens the shared flipping card, not the full map",()=>{
  assert.equal($("embeddedPropertyFaces").dataset.flipped,"false");
  assert.equal($("detailBody").inert,false);
  assert.equal($("embeddedPropertyBack").inert,true);
- assert.deepEqual(calls,[["detail","TEST"],["focus",40.72,-73.84]]);
+ assert.deepEqual(calls,[["detail","TEST"],["reset grid"],["focus",40.72,-73.84],["align grid",false]]);
  ctx.flipEmbedded(true);ctx.resetPropertyCard();
  assert.equal($("embeddedPropertyFaces").dataset.flipped,"false");
  assert.equal(ctx.embeddedRendered,false);

@@ -79,7 +79,7 @@ html.dashboard-property #detail .detail-head{display:none}
 <p class="muted update-note" id="updateInfo" role="status"></p><p class="muted source-note"><small>DEEDS / <a href="https://a836-acris.nyc.gov/CP/" style="color:inherit">ACRIS</a> · SALES HISTORY / <a href="https://data.cityofnewyork.us/d/usep-8jbt" style="color:inherit">NYC DOF</a> · LOCATIONS / <a href="https://data.cityofnewyork.us/d/64uk-42ks" style="color:inherit">NYC PLUTO</a> + <a href="https://data.cityofnewyork.us/d/uf93-f8nk" style="color:inherit">NYC ADDRESSPOINT</a></small></p>
 <dialog id="mapDialog" aria-labelledby="mapTitle"><header class="map-head"><strong id="mapTitle">TRANSACTION MAP</strong><div class="map-actions"><button id="closeMap" aria-label="Close map" autofocus>×</button></div></header><div class="full-map-stage"><div id="map"></div><button type="button" id="recenterMap" aria-label="Center map on your current location" title="Center on your location">N<span aria-hidden="true">▲</span></button><div id="propertyTarget" hidden><strong id="targetAddress"></strong><span id="targetDistance" role="status"></span><button type="button" id="targetDetails">Property details</button><a id="targetWalk" target="_blank" rel="noopener noreferrer">Directions</a></div></div><div id="gpsNote" role="status" hidden></div><div class="map-note muted" id="mapNote">LOADING LOCATIONS…</div></dialog>
 <dialog id="detail" aria-labelledby="detailTitle"><div class="detail-head"><h2 id="detailTitle">PROPERTY</h2><button id="close" aria-label="Close property details">×</button></div><p class="muted" id="detailNote"></p><div id="detailBody"></div></dialog></main>
-<script src="nyc-map.js?v=20261207-distance"></script>
+<script src="nyc-map.js?v=20261221-local-grid"></script>
 <script src="gps.js?v=20261207-gps"></script>
 <script src="acris.js"></script>
 <script src="weekly.js?v=20261207-mmddyyyy"></script>
@@ -298,14 +298,15 @@ function renderMap(fit){
   updateTarget();
 }
 function openFullMap(s){
-  if(!$("mapDialog").open)$("mapDialog").showModal();
-  initMap();if(map){map.cancelFollow();map.resize();renderMap(true);const p=s&&locations[s.id];if(p)map.focus(p.lat,p.lon);syncGPS();}else $("mapNote").textContent="MAP UNAVAILABLE · FEED STILL WORKS";
+  const opening=!$("mapDialog").open;
+  if(opening)$("mapDialog").showModal();
+  initMap();if(map){if(opening)map.resetOpeningGrid();map.cancelFollow();map.resize();renderMap(true);const p=s&&locations[s.id];if(p)map.focus(p.lat,p.lon);if(opening)map.alignOpeningGrid({fitView:!p});syncGPS();}else $("mapNote").textContent="MAP UNAVAILABLE · FEED STILL WORKS";
 }
 function renderPreview(){
   if(!window.NYCMap){$("previewNote").textContent="MAP UNAVAILABLE";return;}
   if(!previewMap)previewMap=NYCMap.create($("previewMap"),{interactive:false,onError:()=>{$("previewNote").textContent="STREET ATLAS UNAVAILABLE";}});
   const groups=mappedGroups(),mapped=mappedCount(groups);
-  previewMap.resize();previewMap.setPoints(mapPoints(groups),{fitView:true});previewMap.setLocation(gpsState.position);
+  previewMap.resize();previewMap.setPoints(mapPoints(groups),{fitView:true});if(mapped)previewMap.alignOpeningGrid({fitView:true});previewMap.setLocation(gpsState.position);
   $("previewNote").textContent=locationError?"LOCATION DATA UNAVAILABLE":"TAP MAP TO EXPAND";
 }
 function filter(){
@@ -415,8 +416,8 @@ function flipEmbedded(toBack){
      embeddedMap=NYCMap.create(target,{onError:()=>{embeddedAtlasFailed=true;updateEmbeddedGPS()}});
      embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:embeddedSelected});
      const fit=()=>{embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit()};
-     fit();requestAnimationFrame(fit);
-   }else if(embeddedMap){embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:null});embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit();}
+     fit();embeddedMap.alignOpeningGrid({fitView:!embeddedFocus});requestAnimationFrame(fit);
+   }else if(embeddedMap){embeddedMap.resetOpeningGrid();embeddedMap.setPoints(embeddedPoints,{fitView:true,selectedKey:null});embeddedMap.resize();if(embeddedFocus)embeddedMap.focus(embeddedFocus.lat,embeddedFocus.lon);else embeddedMap.fit();embeddedMap.alignOpeningGrid({fitView:!embeddedFocus});}
    if(!document.hidden)gps.start();updateEmbeddedGPS();
  }else{if(embeddedMode)gps.stop();embeddedMap?.cancelFollow();front.focus({preventScroll:true})}
 }
